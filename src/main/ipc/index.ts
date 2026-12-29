@@ -7,6 +7,7 @@ import { isSafeExternalUrl } from '../utils/url'
 import { registerCategoryIpc } from './categories'
 import { registerProblemIpc } from './problems'
 import { registerProblemSourceIpc } from './problem-sources'
+import { registerYouTubeIpc } from './youtube'
 import { registerHandler } from './register'
 
 export function registerIpcHandlers(): void {
@@ -29,4 +30,5 @@ export function registerIpcHandlers(): void {
   registerCategoryIpc()
   registerProblemIpc()
   registerProblemSourceIpc()
+  registerYouTubeIpc()
 }

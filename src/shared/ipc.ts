@@ -20,6 +20,11 @@ import type {
   CreateProblemSourceInput,
   UpdateProblemSourceInput
 } from './schemas/problem-source'
+import type {
+  ParsedYouTubePlaylistUrl,
+  YouTubeConfigStatus,
+  YouTubePlaylistResult
+} from './types/youtube'
 
 export const IPC_CHANNELS = {
   getAppVersion: 'app:get-version',
@@ -46,12 +51,26 @@ export const IPC_CHANNELS = {
   problemSourcesList: 'problem-sources:list',
   problemSourcesCreate: 'problem-sources:create',
   problemSourcesUpdate: 'problem-sources:update',
-  problemSourcesDelete: 'problem-sources:delete'
+  problemSourcesDelete: 'problem-sources:delete',
+
+  youtubeConfigurationStatus: 'youtube:configuration-status',
+  youtubeParsePlaylistUrl: 'youtube:parse-playlist-url',
+  youtubeFetchPlaylist: 'youtube:fetch-playlist'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]
 
-export type IpcErrorCode = 'INVALID_INPUT' | 'NOT_FOUND' | 'CONFLICT' | 'FORBIDDEN' | 'INTERNAL_ERROR'
+export type IpcErrorCode =
+  | 'INVALID_INPUT'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'FORBIDDEN'
+  | 'INTERNAL_ERROR'
+  | 'YOUTUBE_NOT_CONFIGURED'
+  | 'YOUTUBE_PLAYLIST_UNAVAILABLE'
+  | 'YOUTUBE_QUOTA_EXCEEDED'
+  | 'YOUTUBE_NETWORK_ERROR'
+  | 'YOUTUBE_API_ERROR'
 
 export interface IpcSuccess<T> {
   ok: true
@@ -103,6 +122,11 @@ export interface AlgoTrackApi {
     create: (input: CreateProblemSourceInput) => Promise<IpcResult<TutorialSource>>
     update: (input: UpdateProblemSourceInput) => Promise<IpcResult<TutorialSource>>
     delete: (id: string) => Promise<IpcResult<null>>
+  }
+  youtube: {
+    getConfigurationStatus: () => Promise<IpcResult<YouTubeConfigStatus>>
+    parsePlaylistUrl: (input: string) => Promise<IpcResult<ParsedYouTubePlaylistUrl>>
+    fetchPlaylist: (input: string) => Promise<IpcResult<YouTubePlaylistResult>>
   }
 }
 

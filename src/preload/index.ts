@@ -33,6 +33,13 @@ const api: AlgoTrackApi = {
     create: (input) => ipcRenderer.invoke(IPC_CHANNELS.problemSourcesCreate, input),
     update: (input) => ipcRenderer.invoke(IPC_CHANNELS.problemSourcesUpdate, input),
     delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.problemSourcesDelete, id)
+  },
+
+  youtube: {
+    getConfigurationStatus: () => ipcRenderer.invoke(IPC_CHANNELS.youtubeConfigurationStatus),
+    parsePlaylistUrl: (input) =>
+      ipcRenderer.invoke(IPC_CHANNELS.youtubeParsePlaylistUrl, input),
+    fetchPlaylist: (input) => ipcRenderer.invoke(IPC_CHANNELS.youtubeFetchPlaylist, input)
   }
 }
 
