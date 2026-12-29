@@ -25,6 +25,19 @@ import type {
   YouTubeConfigStatus,
   YouTubePlaylistResult
 } from './types/youtube'
+import type {
+  DeletePlaylistLocalDataResult,
+  PlaylistSummary
+} from './types/playlist'
+import type { ImportPreview, ImportResult } from './types/import'
+import type {
+  RemovePlaylistFromCategoryInput
+} from './schemas/playlist'
+import type {
+  PrepareImportInput,
+  PrepareResyncInput,
+  ConfirmImportInput
+} from './schemas/import'
 
 export const IPC_CHANNELS = {
   getAppVersion: 'app:get-version',
@@ -53,6 +66,17 @@ export const IPC_CHANNELS = {
   problemSourcesUpdate: 'problem-sources:update',
   problemSourcesDelete: 'problem-sources:delete',
 
+  playlistsList: 'playlists:list',
+  playlistsGet: 'playlists:get',
+  playlistsListForCategory: 'playlists:list-for-category',
+  playlistsRemoveFromCategory: 'playlists:remove-from-category',
+  playlistsDeleteLocalData: 'playlists:delete-local-data',
+
+  importsPrepare: 'imports:prepare',
+  importsConfirm: 'imports:confirm',
+  importsCancelPreview: 'imports:cancel-preview',
+  importsPrepareResync: 'imports:prepare-resync',
+
   youtubeConfigurationStatus: 'youtube:configuration-status',
   youtubeParsePlaylistUrl: 'youtube:parse-playlist-url',
   youtubeFetchPlaylist: 'youtube:fetch-playlist'
@@ -71,6 +95,9 @@ export type IpcErrorCode =
   | 'YOUTUBE_QUOTA_EXCEEDED'
   | 'YOUTUBE_NETWORK_ERROR'
   | 'YOUTUBE_API_ERROR'
+  | 'IMPORT_PREVIEW_EXPIRED'
+  | 'IMPORT_PREVIEW_INCOMPLETE'
+  | 'IMPORT_PREVIEW_COMPLETED'
 
 export interface IpcSuccess<T> {
   ok: true
@@ -127,6 +154,19 @@ export interface AlgoTrackApi {
     getConfigurationStatus: () => Promise<IpcResult<YouTubeConfigStatus>>
     parsePlaylistUrl: (input: string) => Promise<IpcResult<ParsedYouTubePlaylistUrl>>
     fetchPlaylist: (input: string) => Promise<IpcResult<YouTubePlaylistResult>>
+  }
+  playlists: {
+    list: () => Promise<IpcResult<PlaylistSummary[]>>
+    get: (id: string) => Promise<IpcResult<PlaylistSummary>>
+    listForCategory: (categoryId: string) => Promise<IpcResult<PlaylistSummary[]>>
+    removeFromCategory: (input: RemovePlaylistFromCategoryInput) => Promise<IpcResult<null>>
+    deleteLocalData: (id: string) => Promise<IpcResult<DeletePlaylistLocalDataResult>>
+  }
+  imports: {
+    prepare: (input: PrepareImportInput) => Promise<IpcResult<ImportPreview>>
+    confirm: (input: ConfirmImportInput) => Promise<IpcResult<ImportResult>>
+    cancelPreview: (previewId: string) => Promise<IpcResult<null>>
+    prepareResync: (input: PrepareResyncInput) => Promise<IpcResult<ImportPreview>>
   }
 }
 

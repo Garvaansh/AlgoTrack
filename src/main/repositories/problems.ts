@@ -47,6 +47,8 @@ export function mapProblemRow(row: ProblemRow): Problem {
   }
 }
 
+export type ProblemProvenance = 'manual' | 'playlist_import'
+
 export interface ProblemInsert {
   title: string
   normalizedTitle: string
@@ -56,6 +58,7 @@ export interface ProblemInsert {
   problemUrl: string | null
   difficulty: Difficulty | null
   isSolved: boolean
+  provenance?: ProblemProvenance
 }
 
 export interface ProblemMutableFields {
@@ -108,23 +111,22 @@ async function attachRelations(
   if (problems.length === 0) return []
   const ids = problems.map((problem) => problem.id)
 
-  const [categoryResult, sourceResult] = await Promise.all([
-    db.query<CategoryRefRow>(
-      `SELECT cp.problem_id, c.id, c.name
-       FROM category_problems cp
-       JOIN categories c ON c.id = cp.category_id
-       WHERE cp.problem_id = ANY($1::uuid[])
-       ORDER BY cp.position ASC, cp.added_at ASC, lower(c.name) ASC, c.id ASC`,
-      [ids]
-    ),
-    db.query<SourceRow>(
-      `SELECT id, problem_id, playlist_id, youtube_video_id, video_url, position, created_at
-       FROM problem_sources
-       WHERE problem_id = ANY($1::uuid[])
-       ORDER BY created_at ASC, position ASC NULLS LAST, id ASC`,
-      [ids]
-    )
-  ])
+  // Run sequentially so a transaction client (one connection) never has two active queries.
+  const categoryResult = await db.query<CategoryRefRow>(
+    `SELECT cp.problem_id, c.id, c.name
+     FROM category_problems cp
+     JOIN categories c ON c.id = cp.category_id
+     WHERE cp.problem_id = ANY($1::uuid[])
+     ORDER BY cp.position ASC, cp.added_at ASC, lower(c.name) ASC, c.id ASC`,
+    [ids]
+  )
+  const sourceResult = await db.query<SourceRow>(
+    `SELECT id, problem_id, playlist_id, youtube_video_id, video_url, position, created_at
+     FROM problem_sources
+     WHERE problem_id = ANY($1::uuid[])
+     ORDER BY created_at ASC, position ASC NULLS LAST, id ASC`,
+    [ids]
+  )
 
   const categoriesByProblem = new Map<string, ProblemCategoryRef[]>()
   for (const row of categoryResult.rows) {
@@ -242,8 +244,8 @@ export async function createProblemRow(
   const result = await db.query<ProblemRow>(
     `INSERT INTO problems
        (title, normalized_title, platform, platform_problem_id, slug, problem_url,
-        difficulty, is_solved, solved_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8 THEN now() ELSE NULL END)
+        difficulty, is_solved, solved_at, provenance)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8 THEN now() ELSE NULL END, $9)
      RETURNING id, title, normalized_title, platform, platform_problem_id, slug,
        problem_url, difficulty, is_solved, solved_at, last_attempted_at, created_at, updated_at`,
     [
@@ -254,7 +256,8 @@ export async function createProblemRow(
       input.slug,
       input.problemUrl,
       input.difficulty,
-      input.isSolved
+      input.isSolved,
+      input.provenance ?? 'manual'
     ]
   )
   return result.rows[0]
@@ -343,6 +346,43 @@ export async function findByPlatformIdentifier(
   return result.rows[0] ?? null
 }
 
+/** Find problems by platform and slug. Slug is not unique in the schema, so all rows are returned. */
+export async function findByPlatformSlug(
+  platform: ProblemPlatform,
+  slug: string,
+  db: Queryable = getPool()
+): Promise<ProblemRow[]> {
+  const result = await db.query<ProblemRow>(
+    `SELECT ${PROBLEM_COLUMNS} FROM problems p
+     WHERE p.platform = $1 AND p.slug = $2
+     ORDER BY p.created_at ASC, p.id ASC
+     LIMIT 10`,
+    [platform, slug]
+  )
+  return result.rows
+}
+
+export async function getProblemRowsByIds(
+  ids: string[],
+  db: Queryable = getPool()
+): Promise<ProblemRow[]> {
+  if (ids.length === 0) return []
+  const result = await db.query<ProblemRow>(
+    `SELECT ${PROBLEM_COLUMNS} FROM problems p WHERE p.id = ANY($1::uuid[])`,
+    [ids]
+  )
+  return result.rows
+}
+
+export async function getProblemsWithRelationsByIds(
+  ids: string[],
+  db: Queryable = getPool()
+): Promise<ProblemWithRelations[]> {
+  if (ids.length === 0) return []
+  const rows = await getProblemRowsByIds(ids, db)
+  return attachRelations(rows.map(mapProblemRow), db)
+}
+
 export async function getOverallCounts(
   db: Queryable = getPool()
 ): Promise<{ total: number; solved: number }> {
@@ -369,20 +409,25 @@ export async function listProblemCategories(
   return result.rows.map((row) => ({ id: row.id, name: row.name }))
 }
 
-/** Idempotent association insert. Existing associations keep their position and added time. */
+/**
+ * Idempotent association insert. Existing associations keep their position and added time.
+ * Returns true only when a new association row was inserted.
+ */
 export async function insertCategoryProblem(
   problemId: string,
   categoryId: string,
   db: Queryable = getPool()
-): Promise<void> {
-  await db.query(
+): Promise<boolean> {
+  const result = await db.query<{ problem_id: string }>(
     `INSERT INTO category_problems (category_id, problem_id, position)
      SELECT $2, $1, COALESCE(MAX(position) + 1, 0)
      FROM category_problems
      WHERE category_id = $2
-     ON CONFLICT (category_id, problem_id) DO NOTHING`,
+     ON CONFLICT (category_id, problem_id) DO NOTHING
+     RETURNING problem_id`,
     [problemId, categoryId]
   )
+  return result.rows.length > 0
 }
 
 export async function removeCategoryProblem(

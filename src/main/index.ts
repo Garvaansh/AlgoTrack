@@ -5,6 +5,7 @@ import icon from '../../resources/icon.png?asset'
 import { loadEnvFiles } from './config/env'
 import { closePool } from './db/connection'
 import { registerIpcHandlers } from './ipc'
+import { clearImportPreviews, runStartupRetentionCleanup } from './services/imports'
 import { isSafeExternalUrl } from './utils/url'
 
 function initEnvironment(): void {
@@ -57,9 +58,11 @@ function createWindow(): void {
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   initEnvironment()
   electronApp.setAppUserModelId('com.algotrack.app')
+  // Remove overdue YouTube API metadata before any IPC handler can return it.
+  await runStartupRetentionCleanup()
   registerIpcHandlers()
 
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
@@ -84,5 +87,6 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  clearImportPreviews()
   void closePool()
 })

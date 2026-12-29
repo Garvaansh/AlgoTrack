@@ -27,16 +27,58 @@ import type {
   UpdateProblemData
 } from '../../shared/schemas/problem'
 
-interface DuplicateCandidate {
+export interface DuplicateCandidate {
   problemUrl: string | null
   platform: ProblemPlatform
   platformProblemId: string | null
   excludeId?: string
 }
 
-interface ConflictSearchResult {
+export interface ConflictSearchResult {
   fields: ConflictField[]
   refs: ProblemConflictRef[]
+}
+
+export interface ProblemIdentityInput {
+  title: string
+  platform: ProblemPlatform
+  platformProblemId: string | null
+  problemUrl: string | null
+}
+
+export interface ResolvedProblemIdentity {
+  title: string
+  normalizedTitle: string
+  platform: ProblemPlatform
+  platformProblemId: string | null
+  slug: string | null
+  problemUrl: string | null
+}
+
+/**
+ * Normalize user-supplied problem metadata into canonical identity fields.
+ * Shared by manual creation and playlist import confirmation.
+ */
+export function resolveProblemIdentity(input: ProblemIdentityInput): ResolvedProblemIdentity {
+  const normalizedTitle = normalizeTitle(input.title)
+  const urlInfo = input.problemUrl ? normalizeProblemUrl(input.problemUrl) : null
+  if (input.problemUrl && !urlInfo) {
+    throw new AppError('INVALID_INPUT', 'Enter a valid http or https URL.')
+  }
+  const platform: ProblemPlatform =
+    input.platform !== 'unspecified' ? input.platform : (urlInfo?.platform ?? 'unspecified')
+  const urlPlatformUsable =
+    urlInfo !== null && (urlInfo.platform === platform || input.platform === 'unspecified')
+  const platformProblemId =
+    input.platformProblemId ?? (urlPlatformUsable ? (urlInfo?.platformProblemId ?? null) : null)
+  return {
+    title: input.title,
+    normalizedTitle,
+    platform,
+    platformProblemId,
+    slug: urlInfo?.slug ?? null,
+    problemUrl: urlInfo?.url ?? null
+  }
 }
 
 function toConflictRef(row: problemsRepo.ProblemRow): ProblemConflictRef {
@@ -50,7 +92,7 @@ function toConflictRef(row: problemsRepo.ProblemRow): ProblemConflictRef {
   }
 }
 
-async function findConflicts(
+export async function findProblemConflicts(
   db: Queryable,
   candidate: DuplicateCandidate
 ): Promise<ConflictSearchResult> {
@@ -78,7 +120,7 @@ async function findConflicts(
   return { fields, refs: [...refs.values()] }
 }
 
-function buildConflictError(result: ConflictSearchResult): AppError {
+export function buildConflictError(result: ConflictSearchResult): AppError {
   if (result.fields.length === 0 || result.refs.length === 0) {
     return new AppError('CONFLICT', 'A conflicting problem already exists.')
   }
@@ -101,7 +143,7 @@ async function rethrowWriteConflict(
   if (error instanceof AppError) throw error
   if (pgErrorCode(error) !== '23505') throw error
   if (candidate) {
-    const conflicts = await findConflicts(getPool(), candidate)
+    const conflicts = await findProblemConflicts(getPool(), candidate)
     if (conflicts.fields.length > 0) throw buildConflictError(conflicts)
   }
   throw new AppError('CONFLICT', 'A conflicting problem already exists.')
@@ -149,20 +191,8 @@ export async function getProblemStats(): Promise<ProblemStats> {
 }
 
 export async function createProblem(input: CreateProblemData): Promise<ProblemWithRelations> {
-  const normalizedTitle = normalizeTitle(input.title)
-
-  const urlInfo = input.problemUrl ? normalizeProblemUrl(input.problemUrl) : null
-  if (input.problemUrl && !urlInfo) {
-    throw new AppError('INVALID_INPUT', 'Enter a valid http or https URL.')
-  }
-  const platform: ProblemPlatform =
-    input.platform !== 'unspecified' ? input.platform : (urlInfo?.platform ?? 'unspecified')
-
-  const urlPlatformUsable = urlInfo !== null && (urlInfo.platform === platform || input.platform === 'unspecified')
-  const platformProblemId =
-    input.platformProblemId ?? (urlPlatformUsable ? (urlInfo?.platformProblemId ?? null) : null)
-  const slug = urlInfo?.slug ?? null
-  const problemUrl = urlInfo?.url ?? null
+  const identity = resolveProblemIdentity(input)
+  const { normalizedTitle, platform, platformProblemId, slug, problemUrl } = identity
 
   const tutorial = input.tutorialUrl ? normalizeTutorialUrl(input.tutorialUrl) : null
   if (input.tutorialUrl && !tutorial) {
@@ -172,14 +202,14 @@ export async function createProblem(input: CreateProblemData): Promise<ProblemWi
   const candidate: DuplicateCandidate = { problemUrl, platform, platformProblemId }
   try {
     return await withTransaction(async (client) => {
-      const conflicts = await findConflicts(client, candidate)
+      const conflicts = await findProblemConflicts(client, candidate)
       if (conflicts.fields.length > 0) throw buildConflictError(conflicts)
 
       await assertCategoriesExist(input.categoryIds, client)
 
       const row = await problemsRepo.createProblemRow(
         {
-          title: input.title,
+          title: identity.title,
           normalizedTitle,
           platform,
           platformProblemId,
@@ -251,7 +281,7 @@ export async function updateProblem(input: UpdateProblemData): Promise<ProblemWi
 
       candidate = { problemUrl, platform, platformProblemId, excludeId: input.id }
 
-      const conflicts = await findConflicts(client, candidate)
+      const conflicts = await findProblemConflicts(client, candidate)
       if (conflicts.fields.length > 0) throw buildConflictError(conflicts)
 
       if (input.categoryIds !== undefined) {

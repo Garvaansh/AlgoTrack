@@ -1,0 +1,354 @@
+import { withTransaction, type Queryable } from '../../db/connection'
+import { AppError, pgErrorCode } from '../../errors'
+import * as categoriesRepo from '../../repositories/categories'
+import * as playlistsRepo from '../../repositories/playlists'
+import * as problemsRepo from '../../repositories/problems'
+import * as sourcesRepo from '../../repositories/problem-sources'
+import {
+  buildConflictError,
+  findProblemConflicts,
+  resolveProblemIdentity
+} from '../problems'
+import { cleanupExpiredYouTubeData } from './retention'
+import { getImportPreviewStore, type PreviewContext } from './preview'
+import { toProblemConflictRef } from './matcher'
+import type { ImportDecision, ConfirmImportData } from '../../../shared/schemas/import'
+import type { ImportResult } from '../../../shared/types/import'
+
+export interface ConfirmImportOptions {
+  now?: () => Date
+}
+
+function normalizePosition(position: number | null, fallback: number): number {
+  if (typeof position === 'number' && Number.isInteger(position) && position >= 0) {
+    return position
+  }
+  return fallback
+}
+
+/**
+ * Confirm a prepared import preview.
+ * Only this operation persists playlist records, associations, problems, and sources.
+ * Everything runs in one database transaction. A failure rolls back all changes.
+ */
+export async function confirmImport(
+  input: ConfirmImportData,
+  options: ConfirmImportOptions = {}
+): Promise<ImportResult> {
+  const store = getImportPreviewStore()
+  const nowFn = options.now ?? (() => new Date())
+  const lookup = store.lookup(input.previewId, nowFn())
+
+  if (lookup.status === 'expired') {
+    throw new AppError('IMPORT_PREVIEW_EXPIRED', 'The import preview has expired. Prepare the import again.')
+  }
+  if (lookup.status === 'completed') {
+    throw new AppError('IMPORT_PREVIEW_COMPLETED', 'This import preview was already confirmed.')
+  }
+  if (lookup.status === 'confirming') {
+    throw new AppError('CONFLICT', 'This import preview is already being confirmed.')
+  }
+  if (lookup.status === 'missing') {
+    throw new AppError('NOT_FOUND', 'Import preview not found. Prepare the import again.')
+  }
+
+  const { preview, context } = lookup
+  if (!preview.isComplete || !preview.canConfirm) {
+    throw new AppError(
+      'IMPORT_PREVIEW_INCOMPLETE',
+      'The playlist was not fully retrieved. Retry retrieval before importing.'
+    )
+  }
+
+  const entryById = new Map(preview.entries.map((entry) => [entry.entryId, entry]))
+  const decisionByEntryId = new Map<string, ImportDecision>()
+  for (const decision of input.decisions) {
+    if (decisionByEntryId.has(decision.entryId)) {
+      throw new AppError('INVALID_INPUT', 'Each preview entry can have only one decision.')
+    }
+    const entry = entryById.get(decision.entryId)
+    if (!entry) {
+      throw new AppError('INVALID_INPUT', 'A decision refers to an unknown preview entry.')
+    }
+    if (decision.action !== 'skip' && (entry.availability === 'unavailable' || !entry.videoId)) {
+      throw new AppError('INVALID_INPUT', 'Unavailable playlist entries can only be skipped.')
+    }
+    decisionByEntryId.set(decision.entryId, decision)
+  }
+
+  // Mark before any await so concurrent confirmations of the same preview are rejected.
+  if (!store.markConfirming(preview.previewId)) {
+    throw new AppError('CONFLICT', 'This import preview is already being confirmed.')
+  }
+
+  let result: ImportResult
+  try {
+    result = await withTransaction(async (client) => {
+      const committedAt = nowFn()
+      await cleanupExpiredYouTubeData({ now: committedAt, db: client })
+
+      if (!(await categoriesRepo.categoryExists(context.categoryId, client))) {
+        throw new AppError('NOT_FOUND', 'Category not found.')
+      }
+
+      const playlistRecord = await resolvePlaylistForConfirmation(context, client)
+      const newPlaylistCategoryAssociation = await playlistsRepo.addPlaylistToCategory(
+        playlistRecord.id,
+        context.categoryId,
+        client
+      )
+
+      const contextEntries = new Map(context.entries.map((item) => [item.entryId, item.source]))
+      const createdProblemIds = new Set<string>()
+      const reusedProblemIds = new Set<string>()
+      const createdSourceIds = new Set<string>()
+      const refreshedSourceIds = new Set<string>()
+      const processedVideoIds = new Set<string>()
+      let newCategoryAssociations = 0
+      let newTutorialAssociations = 0
+      let selectedEntries = 0
+
+      for (let index = 0; index < preview.entries.length; index += 1) {
+        const previewEntry = preview.entries[index]
+        const decision = decisionByEntryId.get(previewEntry.entryId)
+        if (!decision || decision.action === 'skip') continue
+
+        const trusted = contextEntries.get(previewEntry.entryId)
+        if (!trusted || !trusted.videoId) {
+          throw new AppError('INVALID_INPUT', 'A selected preview entry is not valid for import.')
+        }
+        selectedEntries += 1
+
+        let problemId: string
+        if (decision.action === 'use_existing') {
+          const existing = await problemsRepo.getProblemById(decision.problemId, client)
+          if (!existing) {
+            throw new AppError('NOT_FOUND', 'A selected existing problem was not found.')
+          }
+          problemId = existing.id
+          reusedProblemIds.add(problemId)
+        } else {
+          const identity = resolveProblemIdentity({
+            title: decision.problem.title,
+            platform: decision.problem.platform,
+            platformProblemId: decision.problem.platformProblemId,
+            problemUrl: decision.problem.problemUrl
+          })
+          const conflicts = await findProblemConflicts(client, {
+            problemUrl: identity.problemUrl,
+            platform: identity.platform,
+            platformProblemId: identity.platformProblemId
+          })
+          if (conflicts.fields.length > 0) throw buildConflictError(conflicts)
+
+          const row = await problemsRepo.createProblemRow(
+            {
+              title: identity.title,
+              normalizedTitle: identity.normalizedTitle,
+              platform: identity.platform,
+              platformProblemId: identity.platformProblemId,
+              slug: identity.slug,
+              problemUrl: identity.problemUrl,
+              difficulty: decision.problem.difficulty,
+              isSolved: false,
+              provenance: 'playlist_import'
+            },
+            client
+          )
+          problemId = row.id
+          createdProblemIds.add(problemId)
+        }
+
+        const position = normalizePosition(trusted.position, index)
+        const firstSelectedOccurrence = !processedVideoIds.has(trusted.videoId)
+        processedVideoIds.add(trusted.videoId)
+        const sourceOutcome = await associatePlaylistVideo(client, {
+          playlistId: playlistRecord.id,
+          videoId: trusted.videoId,
+          videoUrl: trusted.videoUrl ?? `https://www.youtube.com/watch?v=${trusted.videoId}`,
+          position,
+          refreshPosition: firstSelectedOccurrence ? position : null,
+          problemId,
+          refreshedAt: context.fetchedAt
+        })
+
+        if (sourceOutcome.created) {
+          newTutorialAssociations += 1
+          createdSourceIds.add(sourceOutcome.sourceId)
+        } else if (!createdSourceIds.has(sourceOutcome.sourceId)) {
+          refreshedSourceIds.add(sourceOutcome.sourceId)
+        }
+
+        const insertedCategory = await problemsRepo.insertCategoryProblem(
+          problemId,
+          context.categoryId,
+          client
+        )
+        if (insertedCategory) newCategoryAssociations += 1
+      }
+
+      let removedTutorialAssociations = 0
+      if (context.mode === 'resync') {
+        const keptVideoIds = [
+          ...new Set(
+            context.entries
+              .map((item) => item.source.videoId)
+              .filter((id): id is string => Boolean(id))
+          )
+        ]
+        removedTutorialAssociations = await sourcesRepo.deleteStalePlaylistSources(
+          playlistRecord.id,
+          keptVideoIds,
+          client
+        )
+      }
+
+      await playlistsRepo.updateLastSyncedAt(playlistRecord.id, nowFn(), client)
+
+      return {
+        playlistId: playlistRecord.id,
+        categoryId: context.categoryId,
+        selectedEntries,
+        createdProblems: createdProblemIds.size,
+        reusedProblems: reusedProblemIds.size,
+        newCategoryAssociations,
+        newPlaylistCategoryAssociation,
+        newTutorialAssociations,
+        refreshedTutorialAssociations: refreshedSourceIds.size,
+        removedTutorialAssociations,
+        skippedEntries: preview.entries.length - selectedEntries
+      } satisfies ImportResult
+    })
+  } catch (error) {
+    store.releaseConfirming(preview.previewId)
+    if (error instanceof AppError) throw error
+    if (pgErrorCode(error) === '23505') {
+      throw new AppError(
+        'CONFLICT',
+        'The import conflicted with another change. Prepare the import again.'
+      )
+    }
+    if (pgErrorCode(error) === '23503') {
+      throw new AppError(
+        'NOT_FOUND',
+        'A related record does not exist anymore. Prepare the import again.'
+      )
+    }
+    throw error
+  }
+
+  store.complete(preview.previewId)
+  return result
+}
+
+async function resolvePlaylistForConfirmation(
+  context: PreviewContext,
+  client: Queryable
+): Promise<playlistsRepo.PlaylistRecord> {
+  if (context.mode === 'resync') {
+    if (!context.existingPlaylistId) {
+      throw new AppError('NOT_FOUND', 'Playlist not found.')
+    }
+    const existing = await playlistsRepo.getPlaylistById(context.existingPlaylistId, client)
+    if (!existing) throw new AppError('NOT_FOUND', 'Playlist not found.')
+    const updated = await playlistsRepo.updatePlaylistMetadata(
+      existing.id,
+      context.title,
+      context.fetchedAt,
+      client
+    )
+    return updated ?? existing
+  }
+  const { playlist } = await playlistsRepo.createOrGetPlaylist(
+    {
+      youtubePlaylistId: context.youtubePlaylistId,
+      playlistUrl: context.playlistUrl,
+      title: context.title,
+      metadataRefreshedAt: context.fetchedAt
+    },
+    client
+  )
+  return playlist
+}
+
+async function associatePlaylistVideo(
+  client: Queryable,
+  input: {
+    playlistId: string
+    videoId: string
+    videoUrl: string
+    position: number
+    /** Position to store on an existing source. Null keeps the stored position. */
+    refreshPosition: number | null
+    problemId: string
+    refreshedAt: Date
+  }
+): Promise<{ sourceId: string; created: boolean }> {
+  const existing = await sourcesRepo.findPlaylistSourceByVideo(
+    input.playlistId,
+    input.videoId,
+    client
+  )
+  if (existing) {
+    if (existing.problem_id !== input.problemId) {
+      await throwSourceConflict(existing.problem_id, input.problemId, client)
+    }
+    await sourcesRepo.updatePlaylistSourceRefreshedAt(
+      existing.id,
+      input.refreshedAt,
+      input.refreshPosition,
+      client
+    )
+    return { sourceId: existing.id, created: false }
+  }
+
+  const inserted = await sourcesRepo.insertPlaylistProblemSource(
+    {
+      problemId: input.problemId,
+      playlistId: input.playlistId,
+      youtubeVideoId: input.videoId,
+      videoUrl: input.videoUrl,
+      position: input.position,
+      apiRefreshedAt: input.refreshedAt
+    },
+    client
+  )
+  if (inserted) return { sourceId: inserted.id, created: true }
+
+  const raced = await sourcesRepo.findPlaylistSourceByVideo(
+    input.playlistId,
+    input.videoId,
+    client
+  )
+  if (!raced || raced.problem_id !== input.problemId) {
+    await throwSourceConflict(raced?.problem_id ?? null, input.problemId, client)
+  }
+  if (raced) {
+    await sourcesRepo.updatePlaylistSourceRefreshedAt(
+      raced.id,
+      input.refreshedAt,
+      input.refreshPosition,
+      client
+    )
+    return { sourceId: raced.id, created: false }
+  }
+  throw new AppError('CONFLICT', 'This playlist video is already linked to a different problem.')
+}
+
+async function throwSourceConflict(
+  existingProblemId: string | null,
+  proposedProblemId: string,
+  client: Queryable
+): Promise<never> {
+  const ids = [existingProblemId, proposedProblemId].filter((id): id is string => Boolean(id))
+  const rows = await problemsRepo.getProblemRowsByIds(ids, client)
+  throw new AppError(
+    'CONFLICT',
+    'This playlist video is already linked to a different problem.',
+    {
+      conflictFields: ['existingSource'],
+      existingSourceProblemId: existingProblemId,
+      existingProblems: rows.map(toProblemConflictRef)
+    }
+  )
+}

@@ -8,6 +8,8 @@ import { registerCategoryIpc } from './categories'
 import { registerProblemIpc } from './problems'
 import { registerProblemSourceIpc } from './problem-sources'
 import { registerYouTubeIpc } from './youtube'
+import { registerPlaylistIpc } from './playlists'
+import { registerImportIpc } from './imports'
 import { registerHandler } from './register'
 
 export function registerIpcHandlers(): void {
@@ -31,4 +33,6 @@ export function registerIpcHandlers(): void {
   registerProblemIpc()
   registerProblemSourceIpc()
   registerYouTubeIpc()
+  registerPlaylistIpc()
+  registerImportIpc()
 }

@@ -9,9 +9,14 @@ export interface ProblemSourceRow {
   video_url: string | null
   position: number | null
   created_at: Date
+  api_refreshed_at: Date | null
 }
 
-export const PROBLEM_SOURCE_COLUMNS = `id, problem_id, playlist_id, youtube_video_id, video_url, position, created_at`
+export interface PlaylistProblemSourceRow extends ProblemSourceRow {
+  problem_title: string
+}
+
+export const PROBLEM_SOURCE_COLUMNS = `id, problem_id, playlist_id, youtube_video_id, video_url, position, created_at, api_refreshed_at`
 
 export function mapProblemSourceRow(row: ProblemSourceRow): TutorialSource {
   return {
@@ -112,4 +117,128 @@ export async function deleteManualProblemSourceRow(
     [sourceId]
   )
   return result.rows.length > 0
+}
+
+/** Find the single playlist-managed source for a playlist video. */
+export async function findPlaylistSourceByVideo(
+  playlistId: string,
+  videoId: string,
+  db: Queryable = getPool()
+): Promise<ProblemSourceRow | null> {
+  const result = await db.query<ProblemSourceRow>(
+    `SELECT ${PROBLEM_SOURCE_COLUMNS}
+     FROM problem_sources
+     WHERE playlist_id = $1 AND youtube_video_id = $2
+     LIMIT 1`,
+    [playlistId, videoId]
+  )
+  return result.rows[0] ?? null
+}
+
+export interface PlaylistProblemSourceInsert {
+  problemId: string
+  playlistId: string
+  youtubeVideoId: string
+  videoUrl: string
+  position: number
+  apiRefreshedAt: Date
+}
+
+/** Insert a playlist-managed source. Returns null when the video already has a source. */
+export async function insertPlaylistProblemSource(
+  input: PlaylistProblemSourceInsert,
+  db: Queryable = getPool()
+): Promise<ProblemSourceRow | null> {
+  const result = await db.query<ProblemSourceRow>(
+    `INSERT INTO problem_sources
+       (problem_id, playlist_id, youtube_video_id, video_url, position, api_refreshed_at)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (playlist_id, youtube_video_id)
+       WHERE playlist_id IS NOT NULL AND youtube_video_id IS NOT NULL
+       DO NOTHING
+     RETURNING ${PROBLEM_SOURCE_COLUMNS}`,
+    [
+      input.problemId,
+      input.playlistId,
+      input.youtubeVideoId,
+      input.videoUrl,
+      input.position,
+      input.apiRefreshedAt
+    ]
+  )
+  return result.rows[0] ?? null
+}
+
+/**
+ * Refresh an existing playlist source. A null position keeps the stored position
+ * (used for later occurrences of the same video in one confirmation).
+ */
+export async function updatePlaylistSourceRefreshedAt(
+  sourceId: string,
+  refreshedAt: Date,
+  position: number | null,
+  db: Queryable = getPool()
+): Promise<boolean> {
+  const result = await db.query<{ id: string }>(
+    `UPDATE problem_sources
+     SET api_refreshed_at = $2, position = COALESCE($3, position)
+     WHERE id = $1 AND playlist_id IS NOT NULL
+     RETURNING id`,
+    [sourceId, refreshedAt, position]
+  )
+  return result.rows.length > 0
+}
+
+export async function listPlaylistProblemSources(
+  playlistId: string,
+  db: Queryable = getPool()
+): Promise<PlaylistProblemSourceRow[]> {
+  const result = await db.query<PlaylistProblemSourceRow>(
+    `SELECT ps.id, ps.problem_id, ps.playlist_id, ps.youtube_video_id, ps.video_url,
+            ps.position, ps.created_at, ps.api_refreshed_at, p.title AS problem_title
+     FROM problem_sources ps
+     JOIN problems p ON p.id = ps.problem_id
+     WHERE ps.playlist_id = $1
+     ORDER BY ps.position ASC NULLS LAST, ps.created_at ASC, ps.id ASC`,
+    [playlistId]
+  )
+  return result.rows
+}
+
+/** Remove playlist-managed sources whose video is no longer in the refreshed playlist. */
+export async function deleteStalePlaylistSources(
+  playlistId: string,
+  keptVideoIds: string[],
+  db: Queryable = getPool()
+): Promise<number> {
+  const result = await db.query(
+    `DELETE FROM problem_sources
+     WHERE playlist_id = $1
+       AND (youtube_video_id IS NULL OR NOT (youtube_video_id = ANY($2::text[])))`,
+    [playlistId, keptVideoIds]
+  )
+  return result.rowCount ?? 0
+}
+
+/** Remove all playlist-managed tutorial sources for one playlist. Problems are kept. */
+export async function deletePlaylistSourcesForPlaylist(
+  playlistId: string,
+  db: Queryable = getPool()
+): Promise<number> {
+  const result = await db.query('DELETE FROM problem_sources WHERE playlist_id = $1', [playlistId])
+  return result.rowCount ?? 0
+}
+
+/** Retention cleanup: delete playlist-managed sources not refreshed before the cutoff. */
+export async function deleteExpiredPlaylistSources(
+  cutoff: Date,
+  db: Queryable = getPool()
+): Promise<number> {
+  const result = await db.query(
+    `DELETE FROM problem_sources
+     WHERE playlist_id IS NOT NULL
+       AND (api_refreshed_at IS NULL OR api_refreshed_at < $1)`,
+    [cutoff]
+  )
+  return result.rowCount ?? 0
 }

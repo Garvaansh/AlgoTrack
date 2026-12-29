@@ -40,6 +40,24 @@ const api: AlgoTrackApi = {
     parsePlaylistUrl: (input) =>
       ipcRenderer.invoke(IPC_CHANNELS.youtubeParsePlaylistUrl, input),
     fetchPlaylist: (input) => ipcRenderer.invoke(IPC_CHANNELS.youtubeFetchPlaylist, input)
+  },
+
+  playlists: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.playlistsList),
+    get: (id) => ipcRenderer.invoke(IPC_CHANNELS.playlistsGet, id),
+    listForCategory: (categoryId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.playlistsListForCategory, categoryId),
+    removeFromCategory: (input) =>
+      ipcRenderer.invoke(IPC_CHANNELS.playlistsRemoveFromCategory, input),
+    deleteLocalData: (id) => ipcRenderer.invoke(IPC_CHANNELS.playlistsDeleteLocalData, id)
+  },
+
+  imports: {
+    prepare: (input) => ipcRenderer.invoke(IPC_CHANNELS.importsPrepare, input),
+    confirm: (input) => ipcRenderer.invoke(IPC_CHANNELS.importsConfirm, input),
+    cancelPreview: (previewId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.importsCancelPreview, previewId),
+    prepareResync: (input) => ipcRenderer.invoke(IPC_CHANNELS.importsPrepareResync, input)
   }
 }
 
