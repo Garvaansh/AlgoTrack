@@ -1,14 +1,29 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { handlers, openExternal, youtubeService } = vi.hoisted(() => ({
-  handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>(),
-  openExternal: vi.fn(),
-  youtubeService: {
-    getYouTubeConfigurationStatus: vi.fn(),
-    parsePlaylistUrl: vi.fn(),
-    fetchPlaylist: vi.fn()
-  }
-}))
+const { handlers, openExternal, youtubeService, playlistsService, importsService } = vi.hoisted(
+  () => ({
+    handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>(),
+    openExternal: vi.fn(),
+    youtubeService: {
+      getYouTubeConfigurationStatus: vi.fn(),
+      parsePlaylistUrl: vi.fn(),
+      fetchPlaylist: vi.fn()
+    },
+    playlistsService: {
+      listPlaylists: vi.fn(),
+      getPlaylist: vi.fn(),
+      listCategoryPlaylists: vi.fn(),
+      removePlaylistFromCategory: vi.fn(),
+      deletePlaylistLocalData: vi.fn()
+    },
+    importsService: {
+      prepareImport: vi.fn(),
+      confirmImport: vi.fn(),
+      cancelImportPreview: vi.fn(),
+      preparePlaylistResync: vi.fn()
+    }
+  })
+)
 
 vi.mock('electron', () => ({
   ipcMain: {
@@ -21,6 +36,8 @@ vi.mock('electron', () => ({
 }))
 
 vi.mock('../src/main/services/youtube/playlists', () => youtubeService)
+vi.mock('../src/main/services/playlists', () => playlistsService)
+vi.mock('../src/main/services/imports', () => importsService)
 
 import { registerIpcHandlers } from '../src/main/ipc'
 import { AppError } from '../src/main/errors'
@@ -191,5 +208,181 @@ describe('YouTube IPC handlers', () => {
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.error.code).toBe('FORBIDDEN')
     expect(youtubeService.fetchPlaylist).not.toHaveBeenCalled()
+  })
+})
+
+describe('Playlist and import IPC handlers', () => {
+  const PLAYLIST_ID = ID
+  const CATEGORY_ID = '550e8400-e29b-41d4-a716-446655440010'
+  const ENTRY_ID = '550e8400-e29b-41d4-a716-446655440011'
+  const PREVIEW_ID = '550e8400-e29b-41d4-a716-446655440012'
+  const PROBLEM_ID = '550e8400-e29b-41d4-a716-446655440013'
+  const PLAYLIST_URL = 'https://www.youtube.com/playlist?list=PLExample123'
+
+  beforeEach(() => {
+    for (const fn of Object.values(playlistsService)) fn.mockReset()
+    for (const fn of Object.values(importsService)) fn.mockReset()
+  })
+
+  it('validates playlist and import requests before calling services', async () => {
+    const cases: Array<[string, unknown[]]> = [
+      [IPC_CHANNELS.playlistsGet, ['not-a-uuid']],
+      [IPC_CHANNELS.playlistsListForCategory, ['not-a-uuid']],
+      [IPC_CHANNELS.playlistsRemoveFromCategory, [{ playlistId: PLAYLIST_ID }]],
+      [IPC_CHANNELS.playlistsDeleteLocalData, ['not-a-uuid']],
+      [IPC_CHANNELS.importsPrepare, [{ categoryId: CATEGORY_ID }]],
+      [
+        IPC_CHANNELS.importsPrepare,
+        [{ categoryId: CATEGORY_ID, playlistUrl: 'https://example.com/playlist?list=PLX' }]
+      ],
+      [
+        IPC_CHANNELS.importsPrepare,
+        [{ categoryId: CATEGORY_ID, playlistUrl: PLAYLIST_URL, playlistId: PLAYLIST_ID }]
+      ],
+      [
+        IPC_CHANNELS.importsConfirm,
+        [
+          {
+            previewId: PREVIEW_ID,
+            decisions: [
+              { entryId: ENTRY_ID, action: 'skip' },
+              { entryId: ENTRY_ID, action: 'skip' }
+            ]
+          }
+        ]
+      ],
+      [IPC_CHANNELS.importsConfirm, [{ previewId: 'bad', decisions: [] }]],
+      [IPC_CHANNELS.importsCancelPreview, ['bad']],
+      [IPC_CHANNELS.importsPrepareResync, [{ playlistId: PLAYLIST_ID }]]
+    ]
+    for (const [channel, args] of cases) {
+      const result = await invoke(channel, ...args)
+      expect(result.ok).toBe(false)
+      if (!result.ok) expect(result.error.code).toBe('INVALID_INPUT')
+    }
+    expect(playlistsService.getPlaylist).not.toHaveBeenCalled()
+    expect(playlistsService.listCategoryPlaylists).not.toHaveBeenCalled()
+    expect(playlistsService.removePlaylistFromCategory).not.toHaveBeenCalled()
+    expect(playlistsService.deletePlaylistLocalData).not.toHaveBeenCalled()
+    expect(importsService.prepareImport).not.toHaveBeenCalled()
+    expect(importsService.confirmImport).not.toHaveBeenCalled()
+    expect(importsService.cancelImportPreview).not.toHaveBeenCalled()
+    expect(importsService.preparePlaylistResync).not.toHaveBeenCalled()
+  })
+
+  it('calls playlist service methods for valid requests', async () => {
+    const summary = {
+      id: PLAYLIST_ID,
+      youtubePlaylistId: 'PLExample123',
+      playlistUrl: PLAYLIST_URL,
+      title: null,
+      createdAt: '2026-12-29T10:00:00.000Z',
+      lastSyncedAt: null,
+      metadataRefreshedAt: null,
+      metadataExpiresAt: null,
+      categoryIds: [CATEGORY_ID]
+    }
+    playlistsService.listPlaylists.mockResolvedValue([summary])
+    playlistsService.getPlaylist.mockResolvedValue(summary)
+    playlistsService.listCategoryPlaylists.mockResolvedValue([summary])
+    playlistsService.removePlaylistFromCategory.mockResolvedValue(undefined)
+    playlistsService.deletePlaylistLocalData.mockResolvedValue({ removedTutorialAssociations: 1 })
+
+    await expect(invoke(IPC_CHANNELS.playlistsList)).resolves.toEqual({ ok: true, data: [summary] })
+    await expect(invoke(IPC_CHANNELS.playlistsGet, PLAYLIST_ID)).resolves.toEqual({
+      ok: true,
+      data: summary
+    })
+    await expect(invoke(IPC_CHANNELS.playlistsListForCategory, CATEGORY_ID)).resolves.toEqual({
+      ok: true,
+      data: [summary]
+    })
+    await expect(
+      invoke(IPC_CHANNELS.playlistsRemoveFromCategory, {
+        playlistId: PLAYLIST_ID,
+        categoryId: CATEGORY_ID
+      })
+    ).resolves.toEqual({ ok: true, data: null })
+    await expect(invoke(IPC_CHANNELS.playlistsDeleteLocalData, PLAYLIST_ID)).resolves.toEqual({
+      ok: true,
+      data: { removedTutorialAssociations: 1 }
+    })
+
+    expect(playlistsService.getPlaylist).toHaveBeenCalledWith(PLAYLIST_ID)
+    expect(playlistsService.listCategoryPlaylists).toHaveBeenCalledWith(CATEGORY_ID)
+    expect(playlistsService.removePlaylistFromCategory).toHaveBeenCalledWith({
+      playlistId: PLAYLIST_ID,
+      categoryId: CATEGORY_ID
+    })
+    expect(playlistsService.deletePlaylistLocalData).toHaveBeenCalledWith(PLAYLIST_ID)
+  })
+
+  it('calls import service methods for valid requests', async () => {
+    const preview = { previewId: PREVIEW_ID }
+    const result = { playlistId: PLAYLIST_ID, categoryId: CATEGORY_ID }
+    importsService.prepareImport.mockResolvedValue(preview)
+    importsService.confirmImport.mockResolvedValue(result)
+    importsService.cancelImportPreview.mockResolvedValue(null)
+    importsService.preparePlaylistResync.mockResolvedValue(preview)
+
+    await expect(
+      invoke(IPC_CHANNELS.importsPrepare, { categoryId: CATEGORY_ID, playlistUrl: PLAYLIST_URL })
+    ).resolves.toEqual({ ok: true, data: preview })
+    expect(importsService.prepareImport).toHaveBeenCalledWith({
+      categoryId: CATEGORY_ID,
+      playlistUrl: PLAYLIST_URL,
+      playlistId: undefined
+    })
+
+    const confirmInput = {
+      previewId: PREVIEW_ID,
+      decisions: [{ entryId: ENTRY_ID, action: 'use_existing', problemId: PROBLEM_ID }]
+    }
+    await expect(invoke(IPC_CHANNELS.importsConfirm, confirmInput)).resolves.toEqual({
+      ok: true,
+      data: result
+    })
+    expect(importsService.confirmImport).toHaveBeenCalledWith(confirmInput)
+
+    await expect(invoke(IPC_CHANNELS.importsCancelPreview, PREVIEW_ID)).resolves.toEqual({
+      ok: true,
+      data: null
+    })
+    expect(importsService.cancelImportPreview).toHaveBeenCalledWith(PREVIEW_ID)
+
+    await expect(
+      invoke(IPC_CHANNELS.importsPrepareResync, {
+        playlistId: PLAYLIST_ID,
+        categoryId: CATEGORY_ID
+      })
+    ).resolves.toEqual({ ok: true, data: preview })
+    expect(importsService.preparePlaylistResync).toHaveBeenCalledWith({
+      playlistId: PLAYLIST_ID,
+      categoryId: CATEGORY_ID
+    })
+  })
+
+  it('maps import errors and rejects untrusted senders', async () => {
+    importsService.confirmImport.mockRejectedValueOnce(
+      new AppError('IMPORT_PREVIEW_EXPIRED', 'The import preview has expired.')
+    )
+    const expired = await invoke(IPC_CHANNELS.importsConfirm, {
+      previewId: PREVIEW_ID,
+      decisions: []
+    })
+    expect(expired.ok).toBe(false)
+    if (!expired.ok) {
+      expect(expired.error.code).toBe('IMPORT_PREVIEW_EXPIRED')
+      expect(expired.error.message).not.toMatch(/at .*:\d+:\d+/)
+    }
+
+    const handler = handlers.get(IPC_CHANNELS.importsPrepare)
+    const result = (await handler?.(untrustedEvent, {
+      categoryId: CATEGORY_ID,
+      playlistUrl: PLAYLIST_URL
+    })) as IpcResult<unknown>
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.code).toBe('FORBIDDEN')
+    expect(importsService.prepareImport).not.toHaveBeenCalled()
   })
 })
