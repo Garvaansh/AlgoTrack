@@ -1,6 +1,8 @@
 import { Pool, type PoolClient } from 'pg'
 import { getConfig, type DbConfig } from '../config/env'
 
+export type Queryable = Pool | PoolClient
+
 let pool: Pool | null = null
 
 function createPool(config: DbConfig): Pool {

@@ -1,11 +1,8 @@
+import { isHttpUrl } from '../../shared/url'
+
 /** Allow only http(s) URLs to open in the system browser. */
 export function isSafeExternalUrl(value: string): boolean {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' || url.protocol === 'http:'
-  } catch {
-    return false
-  }
+  return isHttpUrl(value)
 }
 
 /** Renderer pages this app is allowed to load. */

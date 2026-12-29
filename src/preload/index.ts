@@ -3,7 +3,37 @@ import { IPC_CHANNELS, type AlgoTrackApi } from '../shared/ipc'
 
 const api: AlgoTrackApi = {
   getAppVersion: () => ipcRenderer.invoke(IPC_CHANNELS.getAppVersion),
-  testDatabaseConnection: () => ipcRenderer.invoke(IPC_CHANNELS.testDatabaseConnection)
+  testDatabaseConnection: () => ipcRenderer.invoke(IPC_CHANNELS.testDatabaseConnection),
+  openExternalUrl: (url) => ipcRenderer.invoke(IPC_CHANNELS.openExternalUrl, url),
+
+  categories: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.categoriesList),
+    get: (id) => ipcRenderer.invoke(IPC_CHANNELS.categoriesGet, id),
+    create: (input) => ipcRenderer.invoke(IPC_CHANNELS.categoriesCreate, input),
+    update: (input) => ipcRenderer.invoke(IPC_CHANNELS.categoriesUpdate, input),
+    delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.categoriesDelete, id)
+  },
+
+  problems: {
+    list: (filters) => ipcRenderer.invoke(IPC_CHANNELS.problemsList, filters ?? {}),
+    get: (id) => ipcRenderer.invoke(IPC_CHANNELS.problemsGet, id),
+    create: (input) => ipcRenderer.invoke(IPC_CHANNELS.problemsCreate, input),
+    update: (input) => ipcRenderer.invoke(IPC_CHANNELS.problemsUpdate, input),
+    delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.problemsDelete, id),
+    setSolved: (input) => ipcRenderer.invoke(IPC_CHANNELS.problemsSetSolved, input),
+    addToCategory: (input) => ipcRenderer.invoke(IPC_CHANNELS.problemsAddToCategory, input),
+    removeFromCategory: (input) =>
+      ipcRenderer.invoke(IPC_CHANNELS.problemsRemoveFromCategory, input),
+    setCategories: (input) => ipcRenderer.invoke(IPC_CHANNELS.problemsSetCategories, input),
+    stats: () => ipcRenderer.invoke(IPC_CHANNELS.problemsStats)
+  },
+
+  problemSources: {
+    list: (problemId) => ipcRenderer.invoke(IPC_CHANNELS.problemSourcesList, problemId),
+    create: (input) => ipcRenderer.invoke(IPC_CHANNELS.problemSourcesCreate, input),
+    update: (input) => ipcRenderer.invoke(IPC_CHANNELS.problemSourcesUpdate, input),
+    delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.problemSourcesDelete, id)
+  }
 }
 
 contextBridge.exposeInMainWorld('api', api)
