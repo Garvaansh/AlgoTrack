@@ -43,8 +43,8 @@ export function ProblemFormDialog(): React.JSX.Element | null {
   const [categoryIds, setCategoryIds] = useState<string[]>(() =>
     problem
       ? problem.categories.map((category) => category.id)
-      : selectedCategoryId
-        ? [selectedCategoryId]
+      : (dialog?.categoryId ?? selectedCategoryId)
+        ? [dialog?.categoryId ?? selectedCategoryId ?? '']
         : []
   )
 

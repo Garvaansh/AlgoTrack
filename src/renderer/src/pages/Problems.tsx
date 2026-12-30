@@ -18,13 +18,20 @@ import { useAppStore } from '@/store/app'
 import { Button } from '@/components/ui/button'
 import { CompletionToggle } from '@/components/ui/completion-toggle'
 import { Input, Select } from '@/components/ui/input'
-import { ActionMenu, type ActionMenuItem } from '@/components/ui/action-menu'
+import {
+  ActionMenu,
+  ContextMenu,
+  useContextMenu,
+  type ActionMenuItem
+} from '@/components/ui/action-menu'
 import { Badge } from '@/components/ui/primitives'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { DeleteCategoryDialog } from '@/components/categories/DeleteCategoryDialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/States'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { formatDifficulty, formatPercent, formatPlatform, pluralize } from '@/lib/format'
+import { CLIPBOARD_MESSAGES, copyTextWithToast } from '@/lib/clipboard'
+import { solvedActionLabel } from '@/lib/context-actions'
 import type { CategoryDeleteResult } from '@shared/types/category'
 import {
   DIFFICULTIES,
@@ -66,6 +73,7 @@ export function Problems(): React.JSX.Element {
   const [actionBusy, setActionBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [deleteCategoryOpen, setDeleteCategoryOpen] = useState(false)
+  const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu()
 
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [reloadTick, setReloadTick] = useState(0)
@@ -127,17 +135,9 @@ export function Problems(): React.JSX.Element {
     }
   }
 
-  const copyUrl = async (url: string, label: string): Promise<void> => {
-    try {
-      const response = await window.api.copyText(url)
-      if (response.ok) {
-        addToast(`${label} copied.`)
-      } else {
-        addToast('Could not copy the link.', 'error')
-      }
-    } catch {
-      addToast('Could not copy the link.', 'error')
-    }
+  const copy = (text: string | null | undefined, message: string): void => {
+    if (!text) return
+    void copyTextWithToast(text, message, addToast)
   }
 
   const recordPractice = async (
@@ -414,7 +414,12 @@ export function Problems(): React.JSX.Element {
                 <Button
                   variant="secondary"
                   onClick={() =>
-                    openImportDialog({ mode: 'import', categoryId: selectedCategoryId })
+                    openImportDialog({
+                      mode: 'import',
+                      destination: 'problems',
+                      categoryId: selectedCategoryId,
+                      requireCategory: Boolean(selectedCategoryId)
+                    })
                   }
                 >
                   <ListVideo className="size-3.5" aria-hidden="true" />
@@ -459,51 +464,134 @@ export function Problems(): React.JSX.Element {
             <tbody>
               {problems.map((problem) => {
                 const solving = solvingIds.has(problem.id)
-                const tutorialSource = problem.sources.find((source) => source.videoUrl) ?? null
+                const tutorialSources = problem.sources.filter((source) => source.videoUrl)
+                const tutorialSource = tutorialSources[0] ?? null
                 const tutorialUrl = tutorialSource?.videoUrl ?? null
                 const inSelectedCategory =
-                  !selectedCategoryId ||
+                  Boolean(selectedCategoryId) &&
                   problem.categories.some((category) => category.id === selectedCategoryId)
                 const menuItems: ActionMenuItem[] = []
                 if (problem.problemUrl) {
                   menuItems.push({
-                    label: 'Practice & open',
-                    icon: <Play className="size-3.5" aria-hidden="true" />,
-                    onSelect: () => void recordPractice(problem, true)
+                    label: 'Open problem in browser',
+                    icon: <ExternalLink className="size-3.5" aria-hidden="true" />,
+                    onSelect: () => void openExternal(problem.problemUrl as string)
                   })
                 }
+                if (tutorialUrl) {
+                  if (tutorialSources.length === 1) {
+                    menuItems.push(
+                      {
+                        label: 'Watch tutorial',
+                        icon: <Play className="size-3.5" aria-hidden="true" />,
+                        onSelect: () =>
+                          void openTutorial({
+                            videoUrl: tutorialUrl,
+                            videoId: tutorialSource?.youtubeVideoId,
+                            title: problem.title,
+                            problemId: problem.id,
+                            problemTitle: problem.title,
+                            playlistId: tutorialSource?.playlistId ?? null
+                          })
+                      },
+                      {
+                        label: 'Open tutorial in browser',
+                        icon: <ExternalLink className="size-3.5" aria-hidden="true" />,
+                        onSelect: () => void openExternal(tutorialUrl)
+                      }
+                    )
+                  } else {
+                    tutorialSources.forEach((source, index) => {
+                      const suffix = ` (${source.youtubeVideoId ?? index + 1})`
+                      menuItems.push(
+                        {
+                          label: `Watch tutorial${suffix}`,
+                          icon: <Play className="size-3.5" aria-hidden="true" />,
+                          onSelect: () =>
+                            void openTutorial({
+                              videoUrl: source.videoUrl,
+                              videoId: source.youtubeVideoId,
+                              title: problem.title,
+                              problemId: problem.id,
+                              problemTitle: problem.title,
+                              playlistId: source.playlistId
+                            })
+                        },
+                        {
+                          label: `Open tutorial in browser${suffix}`,
+                          icon: <ExternalLink className="size-3.5" aria-hidden="true" />,
+                          onSelect: () => source.videoUrl && void openExternal(source.videoUrl)
+                        }
+                      )
+                    })
+                  }
+                }
                 menuItems.push(
+                  {
+                    label: solvedActionLabel(problem.isSolved),
+                    icon: <CheckCircle2 className="size-3.5" aria-hidden="true" />,
+                    onSelect: () => void toggleSolved(problem)
+                  },
+                  {
+                    label: 'Practice & open',
+                    icon: <Play className="size-3.5" aria-hidden="true" />,
+                    onSelect: () => void recordPractice(problem, true),
+                    disabled: !problem.problemUrl
+                  },
                   {
                     label: 'Mark as current',
                     icon: <Play className="size-3.5" aria-hidden="true" />,
                     onSelect: () => void recordPractice(problem, false)
                   },
                   {
-                    label: 'Edit problem',
-                    icon: <Pencil className="size-3.5" aria-hidden="true" />,
-                    onSelect: () => openProblemDialog({ mode: 'edit', problem })
-                  },
-                  {
-                    label: 'Tutorial sources',
-                    icon: <ListVideo className="size-3.5" aria-hidden="true" />,
-                    onSelect: () => openTutorialsDialog(problem)
+                    label: 'Copy problem title',
+                    icon: <Copy className="size-3.5" aria-hidden="true" />,
+                    onSelect: () => copy(problem.title, CLIPBOARD_MESSAGES.problemTitle)
                   }
                 )
                 if (problem.problemUrl) {
                   menuItems.push({
                     label: 'Copy problem URL',
                     icon: <Copy className="size-3.5" aria-hidden="true" />,
-                    onSelect: () => void copyUrl(problem.problemUrl as string, 'Problem URL')
+                    onSelect: () => copy(problem.problemUrl, CLIPBOARD_MESSAGES.problemUrl)
                   })
                 }
                 if (tutorialUrl) {
-                  menuItems.push({
-                    label: 'Copy tutorial URL',
-                    icon: <Copy className="size-3.5" aria-hidden="true" />,
-                    onSelect: () => void copyUrl(tutorialUrl, 'Tutorial URL')
-                  })
+                  if (tutorialSources.length === 1) {
+                    menuItems.push({
+                      label: 'Copy tutorial URL',
+                      icon: <Copy className="size-3.5" aria-hidden="true" />,
+                      onSelect: () => copy(tutorialUrl, CLIPBOARD_MESSAGES.tutorialUrl)
+                    })
+                  } else {
+                    tutorialSources.forEach((source, index) => {
+                      menuItems.push({
+                        label: `Copy tutorial URL (${source.youtubeVideoId ?? index + 1})`,
+                        icon: <Copy className="size-3.5" aria-hidden="true" />,
+                        onSelect: () => copy(source.videoUrl, CLIPBOARD_MESSAGES.tutorialUrl)
+                      })
+                    })
+                  }
                 }
-                if (selectedCategoryId && inSelectedCategory) {
+                menuItems.push(
+                  {
+                    label: 'Edit problem',
+                    icon: <Pencil className="size-3.5" aria-hidden="true" />,
+                    onSelect: () => openProblemDialog({ mode: 'edit', problem }),
+                    divider: true
+                  },
+                  {
+                    label: 'Manage categories',
+                    icon: <ListVideo className="size-3.5" aria-hidden="true" />,
+                    onSelect: () => openProblemDialog({ mode: 'edit', problem })
+                  },
+                  {
+                    label: 'Manage tutorial sources',
+                    icon: <ListVideo className="size-3.5" aria-hidden="true" />,
+                    onSelect: () => openTutorialsDialog(problem)
+                  }
+                )
+                if (inSelectedCategory) {
                   menuItems.push({
                     label: 'Remove from category',
                     icon: <FolderMinus className="size-3.5" aria-hidden="true" />,
@@ -517,6 +605,7 @@ export function Problems(): React.JSX.Element {
                   label: 'Delete problem',
                   icon: <Trash2 className="size-3.5" aria-hidden="true" />,
                   danger: true,
+                  divider: true,
                   onSelect: () => {
                     setActionError(null)
                     setPendingAction({ type: 'delete', problem })
@@ -525,6 +614,9 @@ export function Problems(): React.JSX.Element {
                 return (
                   <tr
                     key={problem.id}
+                    onContextMenu={(event) =>
+                      openContextMenu(event, menuItems, `Actions for ${problem.title}`)
+                    }
                     className="border-b border-border-subtle last:border-b-0 hover:bg-row-hover"
                   >
                     <td className="px-2 py-1.5 text-center align-middle">
@@ -711,6 +803,7 @@ export function Problems(): React.JSX.Element {
           onDeleted={(result) => void handleCategoryDeleted(result)}
         />
       )}
+      <ContextMenu state={contextMenu} onClose={closeContextMenu} />
     </div>
   )
 }

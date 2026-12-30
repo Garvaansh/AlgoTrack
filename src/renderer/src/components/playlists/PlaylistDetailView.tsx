@@ -9,18 +9,26 @@ import {
   Play,
   RefreshCw,
   Search,
-  Trash2
+  Trash2,
+  Upload
 } from 'lucide-react'
 import { useAppStore } from '@/store/app'
 import { Button } from '@/components/ui/button'
 import { CompletionToggle } from '@/components/ui/completion-toggle'
 import { Input, Select } from '@/components/ui/input'
 import { ProgressBar, Notice } from '@/components/ui/primitives'
-import { ActionMenu } from '@/components/ui/action-menu'
+import {
+  ActionMenu,
+  ContextMenu,
+  useContextMenu,
+  type ActionMenuItem
+} from '@/components/ui/action-menu'
 import { Dialog } from '@/components/ui/dialog'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/States'
 import { formatDateTime, formatPercent, pluralize } from '@/lib/format'
+import { CLIPBOARD_MESSAGES, copyTextWithToast } from '@/lib/clipboard'
+import { solvedActionLabel, videoContextActions, watchedActionLabel } from '@/lib/context-actions'
 import type { PlaylistDetail, PlaylistEntryView } from '@shared/types/playlist'
 import { cn } from '@/lib/utils'
 
@@ -53,6 +61,7 @@ export function PlaylistDetailView({ playlistId }: { playlistId: string }): Reac
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu()
 
   const summary = playlists.find((playlist) => playlist.id === playlistId) ?? null
 
@@ -89,14 +98,9 @@ export function PlaylistDetailView({ playlistId }: { playlistId: string }): Reac
     }
   }
 
-  const copyText = async (text: string, label: string): Promise<void> => {
-    try {
-      const response = await window.api.copyText(text)
-      if (response.ok) addToast(`${label} copied.`)
-      else addToast('Could not copy the link.', 'error')
-    } catch {
-      addToast('Could not copy the link.', 'error')
-    }
+  const copy = (text: string | null | undefined, message: string): void => {
+    if (!text) return
+    void copyTextWithToast(text, message, addToast)
   }
 
   const entries = detail?.entries ?? EMPTY_ENTRIES
@@ -236,6 +240,85 @@ export function PlaylistDetailView({ playlistId }: { playlistId: string }): Reac
     if (playlist) openImportDialog({ mode: 'resync', playlist })
   }
 
+  const importProblems = (): void => {
+    const playlist = detail?.playlist ?? summary
+    if (playlist) openImportDialog({ mode: 'import', destination: 'problems', playlist })
+  }
+
+  const openEntryMenu = (event: React.MouseEvent<HTMLElement>, entry: PlaylistEntryView): void => {
+    const actions = videoContextActions({
+      hasVideo: Boolean(entry.videoId),
+      hasProblem: Boolean(entry.problemId),
+      hasProblemUrl: Boolean(entry.problemUrl)
+    })
+    const items = actions
+      .map((action): ActionMenuItem | null => {
+        switch (action) {
+          case 'playVideo':
+            return {
+              label: 'Play video',
+              icon: <Play className="size-3.5" aria-hidden="true" />,
+              onSelect: () => openEntry(entry)
+            }
+          case 'openOnYouTube':
+            return {
+              label: 'Open on YouTube',
+              icon: <ExternalLink className="size-3.5" aria-hidden="true" />,
+              onSelect: () => {
+                const url =
+                  entry.videoUrl ??
+                  (entry.videoId ? `https://www.youtube.com/watch?v=${entry.videoId}` : null)
+                if (url) void openExternal(url)
+              }
+            }
+          case 'copyVideoUrl':
+            return {
+              label: 'Copy video URL',
+              icon: <Copy className="size-3.5" aria-hidden="true" />,
+              onSelect: () => copy(entry.videoUrl, CLIPBOARD_MESSAGES.videoUrl)
+            }
+          case 'copyVideoTitle':
+            return {
+              label: 'Copy video title',
+              icon: <Copy className="size-3.5" aria-hidden="true" />,
+              onSelect: () => copy(entry.problemTitle ?? entry.title, CLIPBOARD_MESSAGES.videoTitle)
+            }
+          case 'toggleWatched':
+            return {
+              label: watchedActionLabel(entry.isWatched),
+              icon: entry.isWatched ? (
+                <CheckCircle2 className="size-3.5" aria-hidden="true" />
+              ) : (
+                <Circle className="size-3.5" aria-hidden="true" />
+              ),
+              onSelect: () => void toggleWatched(entry)
+            }
+          case 'toggleSolved':
+            return {
+              label: solvedActionLabel(entry.isSolved === true),
+              icon: <CheckCircle2 className="size-3.5" aria-hidden="true" />,
+              onSelect: () => void toggleSolved(entry)
+            }
+          case 'openProblem':
+            return {
+              label: 'Open problem',
+              icon: <ExternalLink className="size-3.5" aria-hidden="true" />,
+              onSelect: () => entry.problemUrl && void openExternal(entry.problemUrl)
+            }
+          case 'copyProblemUrl':
+            return {
+              label: 'Copy problem URL',
+              icon: <Copy className="size-3.5" aria-hidden="true" />,
+              onSelect: () => copy(entry.problemUrl, CLIPBOARD_MESSAGES.problemUrl)
+            }
+          default:
+            return null
+        }
+      })
+      .filter((item): item is ActionMenuItem => Boolean(item))
+    openContextMenu(event, items, 'Video actions')
+  }
+
   const title = detail?.playlist.title ?? summary?.title ?? 'YouTube playlist'
   const playlistUrl = detail?.playlist.playlistUrl ?? summary?.playlistUrl ?? null
   const lastSyncedAt = detail?.playlist.lastSyncedAt ?? summary?.lastSyncedAt ?? null
@@ -294,7 +377,17 @@ export function PlaylistDetailView({ playlistId }: { playlistId: string }): Reac
               {
                 label: 'Copy playlist URL',
                 icon: <Copy className="size-3.5" aria-hidden="true" />,
-                onSelect: () => playlistUrl && void copyText(playlistUrl, 'Playlist URL')
+                onSelect: () => copy(playlistUrl, CLIPBOARD_MESSAGES.playlistUrl)
+              },
+              {
+                label: 'Copy playlist name',
+                icon: <Copy className="size-3.5" aria-hidden="true" />,
+                onSelect: () => copy(title, CLIPBOARD_MESSAGES.playlistName)
+              },
+              {
+                label: 'Import coding problems',
+                icon: <Upload className="size-3.5" aria-hidden="true" />,
+                onSelect: importProblems
               },
               {
                 label: 'Playlist details',
@@ -330,27 +423,23 @@ export function PlaylistDetailView({ playlistId }: { playlistId: string }): Reac
               size="sm"
               className="mt-2"
             />
-            <p className="mt-1 text-[10px] text-subtle-foreground">
-              Local study progress in AlgoTrack, not YouTube statistics.
-            </p>
           </div>
-          <div>
-            <div className="flex items-baseline justify-between gap-2 text-xs">
-              <span className="font-medium text-foreground">Problems solved</span>
-              <span className="font-mono text-muted-foreground tabular-nums">
-                {solvedCount}/{uniqueProblemIds.length} · {formatPercent(solvedPercent)}
-              </span>
+          {uniqueProblemIds.length > 0 && (
+            <div>
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="font-medium text-foreground">Problems solved</span>
+                <span className="font-mono text-muted-foreground tabular-nums">
+                  {solvedCount}/{uniqueProblemIds.length} · {formatPercent(solvedPercent)}
+                </span>
+              </div>
+              <ProgressBar
+                value={solvedPercent}
+                label="Playlist solved progress"
+                size="sm"
+                className="mt-2"
+              />
             </div>
-            <ProgressBar
-              value={solvedPercent}
-              label="Playlist solved progress"
-              size="sm"
-              className="mt-2"
-            />
-            <p className="mt-1 text-[10px] text-subtle-foreground">
-              Unique linked coding problems. Shared with all other views.
-            </p>
-          </div>
+          )}
         </div>
       )}
 
@@ -358,8 +447,7 @@ export function PlaylistDetailView({ playlistId }: { playlistId: string }): Reac
         <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-card p-4">
           <Notice tone="info" title="No stored video list yet">
             <p>
-              This saved playlist came from an earlier import that stored problem links only. Resync
-              to load its videos and local watched progress. Existing problems and solved progress
+              Resync to load its videos and watched progress. Existing problems and solved progress
               stay.
             </p>
           </Notice>
@@ -455,15 +543,20 @@ export function PlaylistDetailView({ playlistId }: { playlistId: string }): Reac
                     const busyWatch = busyEntryId === entry.id
                     const busySolve = Boolean(entry.problemId && busyProblemId === entry.problemId)
                     const displayTitle =
-                      entry.title ??
                       entry.problemTitle ??
+                      entry.title ??
                       (entry.detailsAvailable
                         ? 'Untitled video'
                         : 'Details expired — resync to refresh')
+                    const secondaryTitle =
+                      entry.problemTitle && entry.title && entry.title !== entry.problemTitle
+                        ? entry.title
+                        : null
                     const hasProblem = Boolean(entry.problemId)
                     return (
                       <tr
                         key={entry.id}
+                        onContextMenu={(event) => openEntryMenu(event, entry)}
                         className="border-b border-border-subtle align-middle last:border-b-0 hover:bg-row-hover"
                       >
                         <td className="px-2 py-1.5 text-right align-middle font-mono text-[10px] text-subtle-foreground tabular-nums">
@@ -488,15 +581,14 @@ export function PlaylistDetailView({ playlistId }: { playlistId: string }): Reac
                                 {displayTitle}
                               </span>
                             )}
-                            <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
-                              {entry.problemId ? (
-                                <span className="min-w-0 truncate">{entry.problemTitle}</span>
-                              ) : (
-                                <span className="text-subtle-foreground">
-                                  Video only · no linked coding problem
-                                </span>
-                              )}
-                            </span>
+                            {secondaryTitle && (
+                              <span
+                                className="block max-w-full truncate text-[11px] text-muted-foreground"
+                                title={secondaryTitle}
+                              >
+                                {secondaryTitle}
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="px-2 py-1.5 text-center align-middle">
@@ -606,11 +698,10 @@ export function PlaylistDetailView({ playlistId }: { playlistId: string }): Reac
                 : 'Expired or not retained. Resync to refresh titles and links.'}
             </dd>
           </dl>
-          <p className="mt-3 text-[11px] text-subtle-foreground">
-            Watched state is local to AlgoTrack. AlgoTrack never changes your YouTube account.
-          </p>
         </Dialog>
       )}
+
+      <ContextMenu state={contextMenu} onClose={closeContextMenu} />
 
       {deleteOpen && (
         <ConfirmDialog

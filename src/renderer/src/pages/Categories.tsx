@@ -1,13 +1,10 @@
-import { useState } from 'react'
-import { ChevronRight, FolderPlus, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronRight, FolderPlus, Layers, ListVideo, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useAppStore } from '@/store/app'
 import { Button } from '@/components/ui/button'
 import { ProgressBar } from '@/components/ui/primitives'
 import { ActionMenu } from '@/components/ui/action-menu'
-import { DeleteCategoryDialog } from '@/components/categories/DeleteCategoryDialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/States'
-import type { CategoryWithProgress, CategoryDeleteResult } from '@shared/types/category'
-import { pluralize } from '@/lib/format'
+import { useCategoryActions } from '@/hooks/useCategoryActions'
 
 export function Categories(): React.JSX.Element {
   const categories = useAppStore((state) => state.categories)
@@ -15,24 +12,9 @@ export function Categories(): React.JSX.Element {
   const categoriesError = useAppStore((state) => state.categoriesError)
   const selectedCategoryId = useAppStore((state) => state.selectedCategoryId)
   const refreshCategories = useAppStore((state) => state.refreshCategories)
-  const refreshCore = useAppStore((state) => state.refreshCore)
   const selectCategory = useAppStore((state) => state.selectCategory)
   const openCategoryDialog = useAppStore((state) => state.openCategoryDialog)
-  const addToast = useAppStore((state) => state.addToast)
-
-  const [pendingDelete, setPendingDelete] = useState<CategoryWithProgress | null>(null)
-
-  const handleDeleted = async (result: CategoryDeleteResult): Promise<void> => {
-    const deleted = result.deletedProblems
-    addToast(
-      deleted > 0
-        ? `Category "${result.name}" deleted with ${pluralize(deleted, 'problem')}.`
-        : `Category "${result.name}" deleted. Problems were kept.`
-    )
-    if (selectedCategoryId === result.categoryId) selectCategory(null)
-    setPendingDelete(null)
-    await refreshCore()
-  }
+  const { openCategoryMenu, requestDeleteCategory, categoryMenuElement } = useCategoryActions()
 
   return (
     <div className="flex flex-col gap-3 p-4">
@@ -46,7 +28,7 @@ export function Categories(): React.JSX.Element {
         <EmptyState
           icon={<Layers className="size-5" aria-hidden="true" />}
           title="No categories yet"
-          description="Create a category such as Arrays, Trees, or Dynamic Programming."
+          description="Create a category such as Arrays or Trees."
           action={
             <Button variant="primary" onClick={() => openCategoryDialog({ mode: 'create' })}>
               <FolderPlus className="size-3.5" aria-hidden="true" />
@@ -58,7 +40,11 @@ export function Categories(): React.JSX.Element {
         <div className="overflow-hidden rounded-md border border-border-subtle bg-card">
           <ul className="divide-y divide-border-subtle">
             {categories.map((category) => (
-              <li key={category.id} className="flex items-center gap-2 pr-2">
+              <li
+                key={category.id}
+                className="flex items-center gap-2 pr-2"
+                onContextMenu={(event) => openCategoryMenu(event, category)}
+              >
                 <button
                   type="button"
                   onClick={() => selectCategory(category.id)}
@@ -100,10 +86,22 @@ export function Categories(): React.JSX.Element {
                       onSelect: () => openCategoryDialog({ mode: 'edit', category })
                     },
                     {
+                      label: 'Import playlist into category',
+                      icon: <ListVideo className="size-3.5" aria-hidden="true" />,
+                      onSelect: () =>
+                        useAppStore.getState().openImportDialog({
+                          mode: 'import',
+                          destination: 'problems',
+                          categoryId: category.id,
+                          requireCategory: true
+                        })
+                    },
+                    {
                       label: 'Delete category',
                       icon: <Trash2 className="size-3.5" aria-hidden="true" />,
                       danger: true,
-                      onSelect: () => setPendingDelete(category)
+                      divider: true,
+                      onSelect: () => requestDeleteCategory(category)
                     }
                   ]}
                 />
@@ -113,13 +111,7 @@ export function Categories(): React.JSX.Element {
         </div>
       )}
 
-      {pendingDelete && (
-        <DeleteCategoryDialog
-          category={pendingDelete}
-          onClose={() => setPendingDelete(null)}
-          onDeleted={(result) => void handleDeleted(result)}
-        />
-      )}
+      {categoryMenuElement}
 
       {categories.length > 0 && (
         <div>

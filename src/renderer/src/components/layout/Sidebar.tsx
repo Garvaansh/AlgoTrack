@@ -18,6 +18,7 @@ import {
   writeBooleanPreference
 } from '@/lib/navigation'
 import { cn } from '@/lib/utils'
+import { useCategoryActions } from '@/hooks/useCategoryActions'
 
 const ICON_BUTTON =
   'inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-offset-[-2px]'
@@ -39,6 +40,8 @@ export function Sidebar(): React.JSX.Element {
   const navigate = useAppStore((state) => state.navigate)
   const selectCategory = useAppStore((state) => state.selectCategory)
   const openCategoryDialog = useAppStore((state) => state.openCategoryDialog)
+
+  const { openCategoryMenu, categoryMenuElement } = useCategoryActions()
 
   const [categoriesOpen, setCategoriesOpen] = useState(readCategorySectionPreference)
 
@@ -213,7 +216,7 @@ export function Sidebar(): React.JSX.Element {
               <div className="mt-0.5 ml-2 flex max-h-[42vh] min-h-0 flex-col gap-0.5 overflow-x-hidden overflow-y-auto border-l border-border-subtle pl-1.5">
                 {categories.length === 0 ? (
                   <p className="px-2 py-1.5 text-[11px] text-subtle-foreground">
-                    No categories yet. Use + to create one.
+                    No categories yet.
                   </p>
                 ) : (
                   categories.map((category) => {
@@ -225,6 +228,7 @@ export function Sidebar(): React.JSX.Element {
                         aria-current={active ? 'page' : undefined}
                         aria-label={`${category.name}: ${category.progress.solved} of ${category.progress.total} solved`}
                         onClick={() => selectCategory(category.id)}
+                        onContextMenu={(event) => openCategoryMenu(event, category)}
                         className={cn(
                           'flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs transition-colors',
                           active
@@ -261,6 +265,7 @@ export function Sidebar(): React.JSX.Element {
       <div className="shrink-0 border-t border-border-subtle p-2">
         {sideItem('settings', 'Settings', SettingsIcon, page === 'settings')}
       </div>
+      {categoryMenuElement}
     </aside>
   )
 }

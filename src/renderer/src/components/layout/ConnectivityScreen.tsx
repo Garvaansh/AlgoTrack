@@ -42,7 +42,12 @@ export function ConnectivityScreen(): React.JSX.Element {
                 <li>PostgreSQL is running on this computer.</li>
                 <li>
                   The <span className="font-mono text-[11px] text-foreground">.env</span> file has
-                  the correct host, port, database name, user, and password.
+                  the correct host, port, database name, user, and password. In an installed build
+                  it lives at{' '}
+                  <span className="font-mono text-[11px] text-foreground">
+                    %APPDATA%/AlgoTrack/.env
+                  </span>
+                  .
                 </li>
                 <li>
                   The database exists. Create it once with{' '}
@@ -53,7 +58,11 @@ export function ConnectivityScreen(): React.JSX.Element {
                 <li>
                   Migrations are applied. Run{' '}
                   <span className="font-mono text-[11px] text-foreground">npm run db:migrate</span>{' '}
-                  in the project folder.
+                  in the project folder, or{' '}
+                  <span className="font-mono text-[11px] text-foreground">
+                    AlgoTrack.exe --migrate
+                  </span>{' '}
+                  for the installed app.
                 </li>
               </ul>
             </div>

@@ -15,6 +15,7 @@ import { ProgressBar } from '@/components/ui/primitives'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/States'
 import { formatDifficulty } from '@/lib/format'
 import { RelativeTime } from '@/components/common/RelativeTime'
+import { useCategoryActions } from '@/hooks/useCategoryActions'
 import type { ProblemWithRelations } from '@shared/types/problem'
 import type { PracticeResume } from '@shared/types/practice'
 
@@ -43,6 +44,7 @@ export function Dashboard(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [busyPractice, setBusyPractice] = useState<'resume' | 'next' | null>(null)
   const [reloadTick, setReloadTick] = useState(0)
+  const { openCategoryMenu, categoryMenuElement } = useCategoryActions()
 
   useEffect(() => {
     let cancelled = false
@@ -166,7 +168,14 @@ export function Dashboard(): React.JSX.Element {
               </Button>
               <Button
                 variant="secondary"
-                onClick={() => openImportDialog({ mode: 'import', categoryId: selectedCategoryId })}
+                onClick={() =>
+                  openImportDialog({
+                    mode: 'import',
+                    destination: 'problems',
+                    categoryId: selectedCategoryId,
+                    requireCategory: false
+                  })
+                }
               >
                 <ListVideo className="size-3.5" aria-hidden="true" />
                 Import playlist
@@ -519,7 +528,7 @@ export function Dashboard(): React.JSX.Element {
           ) : (
             <ul className="-mx-1 flex max-h-72 flex-col overflow-y-auto">
               {categories.map((category) => (
-                <li key={category.id}>
+                <li key={category.id} onContextMenu={(event) => openCategoryMenu(event, category)}>
                   <button
                     type="button"
                     onClick={() => selectCategory(category.id)}
@@ -610,6 +619,7 @@ export function Dashboard(): React.JSX.Element {
           )}
         </div>
       </section>
+      {categoryMenuElement}
     </div>
   )
 }

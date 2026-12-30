@@ -3,22 +3,30 @@ import {
   ChevronRight,
   Copy,
   ExternalLink,
-  Info,
   ListVideo,
   Play,
   RefreshCw,
+  Tag,
   Trash2,
-  Unlink
+  Unlink,
+  Upload
 } from 'lucide-react'
 import { useAppStore } from '@/store/app'
 import { Button } from '@/components/ui/button'
 import { ProgressBar } from '@/components/ui/primitives'
-import { ActionMenu } from '@/components/ui/action-menu'
+import {
+  ActionMenu,
+  ContextMenu,
+  useContextMenu,
+  type ActionMenuItem
+} from '@/components/ui/action-menu'
 import { Dialog } from '@/components/ui/dialog'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/States'
 import { PlaylistDetailView } from '@/components/playlists/PlaylistDetailView'
 import { formatPercent, pluralize } from '@/lib/format'
+import { CLIPBOARD_MESSAGES, copyTextWithToast } from '@/lib/clipboard'
+import { playlistContextActions } from '@/lib/context-actions'
 import type { PlaylistSummary } from '@shared/types/playlist'
 
 type PendingRemove = { playlist: PlaylistSummary; categoryId: string; categoryName: string } | null
@@ -36,7 +44,6 @@ function PlaylistOverview(): React.JSX.Element {
   const playlistsLoading = useAppStore((state) => state.playlistsLoading)
   const playlistsError = useAppStore((state) => state.playlistsError)
   const categories = useAppStore((state) => state.categories)
-  const selectedCategoryId = useAppStore((state) => state.selectedCategoryId)
   const dataVersion = useAppStore((state) => state.dataVersion)
   const refreshPlaylists = useAppStore((state) => state.refreshPlaylists)
   const refreshCore = useAppStore((state) => state.refreshCore)
@@ -49,6 +56,7 @@ function PlaylistOverview(): React.JSX.Element {
   const [manageCategoriesFor, setManageCategoriesFor] = useState<PlaylistSummary | null>(null)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu()
 
   useEffect(() => {
     void refreshPlaylists()
@@ -66,14 +74,77 @@ function PlaylistOverview(): React.JSX.Element {
     }
   }
 
-  const copyText = async (text: string, label: string): Promise<void> => {
-    try {
-      const response = await window.api.copyText(text)
-      if (response.ok) addToast(`${label} copied.`)
-      else addToast('Could not copy the link.', 'error')
-    } catch {
-      addToast('Could not copy the link.', 'error')
-    }
+  const copy = (text: string | null | undefined, message: string): void => {
+    if (!text) return
+    void copyTextWithToast(text, message, addToast)
+  }
+
+  const buildPlaylistMenu = (playlist: PlaylistSummary): ActionMenuItem[] => {
+    const title = playlist.title ?? 'YouTube playlist'
+    const hasEntries = playlist.study.entryCount > 0
+    const actions = playlistContextActions(hasEntries)
+    return actions
+      .map((action): ActionMenuItem | null => {
+        switch (action) {
+          case 'openPlaylist':
+            return {
+              label: 'Open playlist',
+              icon: <ListVideo className="size-3.5" aria-hidden="true" />,
+              onSelect: () => openPlaylist(playlist.id)
+            }
+          case 'continueLearning':
+            return {
+              label: 'Continue learning',
+              icon: <Play className="size-3.5" aria-hidden="true" />,
+              onSelect: () => openPlaylist(playlist.id)
+            }
+          case 'openOnYouTube':
+            return {
+              label: 'Open on YouTube',
+              icon: <ExternalLink className="size-3.5" aria-hidden="true" />,
+              onSelect: () => void openExternal(playlist.playlistUrl)
+            }
+          case 'copyPlaylistUrl':
+            return {
+              label: 'Copy playlist URL',
+              icon: <Copy className="size-3.5" aria-hidden="true" />,
+              onSelect: () => copy(playlist.playlistUrl, CLIPBOARD_MESSAGES.playlistUrl)
+            }
+          case 'copyPlaylistName':
+            return {
+              label: 'Copy playlist name',
+              icon: <Copy className="size-3.5" aria-hidden="true" />,
+              onSelect: () => copy(title, CLIPBOARD_MESSAGES.playlistName)
+            }
+          case 'resync':
+            return {
+              label: 'Resync playlist',
+              icon: <RefreshCw className="size-3.5" aria-hidden="true" />,
+              onSelect: () => openImportDialog({ mode: 'resync', playlist })
+            }
+          case 'importProblems':
+            return {
+              label: 'Import coding problems',
+              icon: <Upload className="size-3.5" aria-hidden="true" />,
+              onSelect: () =>
+                openImportDialog({ mode: 'import', destination: 'problems', playlist })
+            }
+          case 'deleteLocalData':
+            return {
+              label: 'Delete local playlist data',
+              icon: <Trash2 className="size-3.5" aria-hidden="true" />,
+              danger: true,
+              divider: true,
+              onSelect: () => {
+                setActionError(null)
+                setPendingDelete(playlist)
+              }
+            }
+          default:
+            return null
+        }
+      })
+      .filter((item): item is ActionMenuItem => Boolean(item))
   }
 
   const confirmRemove = async (): Promise<void> => {
@@ -133,11 +204,11 @@ function PlaylistOverview(): React.JSX.Element {
         <EmptyState
           icon={<ListVideo className="size-5" aria-hidden="true" />}
           title="No saved playlists"
-          description="Import a public YouTube playlist. You review every entry before anything is saved."
+          description="Save a public YouTube playlist to track videos and watched progress."
           action={
             <Button
               variant="primary"
-              onClick={() => openImportDialog({ mode: 'import', categoryId: selectedCategoryId })}
+              onClick={() => openImportDialog({ mode: 'import', destination: 'playlist' })}
             >
               <ListVideo className="size-3.5" aria-hidden="true" />
               Import playlist
@@ -155,9 +226,18 @@ function PlaylistOverview(): React.JSX.Element {
               study.problemCount > 0 ? (study.solvedCount / study.problemCount) * 100 : 0
             const linkedCategories = playlist.categoryIds.map(categoryName)
             const canContinue = study.entryCount > 0 && study.watchedCount < study.entryCount
+            const menuItems = buildPlaylistMenu(playlist)
+            if (playlist.categoryIds.length > 0) {
+              menuItems.splice(-1, 0, {
+                label: 'Manage linked categories',
+                icon: <Tag className="size-3.5" aria-hidden="true" />,
+                onSelect: () => setManageCategoriesFor(playlist)
+              })
+            }
             return (
               <li
                 key={playlist.id}
+                onContextMenu={(event) => openContextMenu(event, menuItems, `Actions for ${title}`)}
                 className="flex flex-col gap-2 rounded-md border border-border-subtle bg-card p-3 transition-colors hover:border-border"
               >
                 <div className="flex items-start gap-2">
@@ -181,56 +261,18 @@ function PlaylistOverview(): React.JSX.Element {
                           ? ` · ${pluralize(study.problemCount, 'problem')}`
                           : ''}
                       </span>
-                      <span className="mt-0.5 block truncate text-[11px] text-subtle-foreground">
-                        {linkedCategories.length > 0
-                          ? linkedCategories.join(', ')
-                          : 'No linked category'}
-                      </span>
+                      {linkedCategories.length > 0 && (
+                        <span className="mt-0.5 block truncate text-[11px] text-subtle-foreground">
+                          {linkedCategories.join(', ')}
+                        </span>
+                      )}
                     </span>
                     <ChevronRight
                       className="mt-1 size-4 shrink-0 text-subtle-foreground transition-colors group-hover:text-foreground"
                       aria-hidden="true"
                     />
                   </button>
-                  <ActionMenu
-                    triggerLabel={`Actions for ${title}`}
-                    items={[
-                      {
-                        label: 'Resync playlist',
-                        icon: <RefreshCw className="size-3.5" aria-hidden="true" />,
-                        onSelect: () => openImportDialog({ mode: 'resync', playlist })
-                      },
-                      {
-                        label: 'Open on YouTube',
-                        icon: <ExternalLink className="size-3.5" aria-hidden="true" />,
-                        onSelect: () => void openExternal(playlist.playlistUrl)
-                      },
-                      {
-                        label: 'Copy playlist URL',
-                        icon: <Copy className="size-3.5" aria-hidden="true" />,
-                        onSelect: () => void copyText(playlist.playlistUrl, 'Playlist URL')
-                      },
-                      {
-                        label: 'Manage linked categories',
-                        icon: <Unlink className="size-3.5" aria-hidden="true" />,
-                        onSelect: () => setManageCategoriesFor(playlist)
-                      },
-                      {
-                        label: 'View playlist details',
-                        icon: <Info className="size-3.5" aria-hidden="true" />,
-                        onSelect: () => openPlaylist(playlist.id)
-                      },
-                      {
-                        label: 'Delete local playlist data',
-                        icon: <Trash2 className="size-3.5" aria-hidden="true" />,
-                        danger: true,
-                        onSelect: () => {
-                          setActionError(null)
-                          setPendingDelete(playlist)
-                        }
-                      }
-                    ]}
-                  />
+                  <ActionMenu triggerLabel={`Actions for ${title}`} items={menuItems} />
                 </div>
 
                 {study.entryCount > 0 ? (
@@ -265,7 +307,7 @@ function PlaylistOverview(): React.JSX.Element {
                   </div>
                 ) : (
                   <p className="text-[11px] text-subtle-foreground">
-                    Resync to load videos and study progress.
+                    Resync to load videos and watched progress.
                   </p>
                 )}
 
@@ -301,10 +343,7 @@ function PlaylistOverview(): React.JSX.Element {
             const current =
               playlists.find((item) => item.id === manageCategoriesFor.id) ?? manageCategoriesFor
             return current.categoryIds.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                This playlist is not linked to a category. Resync it to import its videos into a
-                category.
-              </p>
+              <p className="text-xs text-muted-foreground">No linked categories.</p>
             ) : (
               <ul className="flex flex-col divide-y divide-border-subtle rounded-md border border-border-subtle">
                 {current.categoryIds.map((categoryId) => (
@@ -396,6 +435,7 @@ function PlaylistOverview(): React.JSX.Element {
           </p>
         </ConfirmDialog>
       )}
+      <ContextMenu state={contextMenu} onClose={closeContextMenu} />
     </div>
   )
 }
