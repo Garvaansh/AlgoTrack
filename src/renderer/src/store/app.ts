@@ -43,6 +43,7 @@ export interface DbStatus {
 export interface ProblemDialogState {
   mode: 'create' | 'edit'
   problem?: ProblemWithRelations
+  categoryId?: string | null
 }
 
 export interface CategoryDialogState {
@@ -53,8 +54,13 @@ export interface CategoryDialogState {
 
 export interface ImportDialogState {
   mode: 'import' | 'resync'
+  /** Primary destination inferred from the entry point. */
+  destination?: 'playlist' | 'problems'
+  /** Existing saved playlist for resync or problem import from a playlist. */
   playlist?: PlaylistSummary
   categoryId?: string | null
+  /** Category entry points require a category for imported problems. */
+  requireCategory?: boolean
 }
 
 export interface ToastItem {
@@ -496,12 +502,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       normalizeYouTubeVideoId(input.videoId) ?? parseYouTubeVideoUrl(input.videoUrl ?? null)
     const externalUrl = input.videoUrl?.trim() || (videoId ? buildWatchUrl(videoId) : null) || null
     if (videoId && get().embeddedPlayback) {
+      const problemTitle = input.problemTitle ?? null
       get().openStudy({
         videoId,
         videoUrl: externalUrl ?? buildWatchUrl(videoId) ?? '',
-        title: input.title,
+        title: problemTitle ?? input.title,
+        youtubeTitle: input.title,
         problemId: input.problemId ?? null,
-        problemTitle: input.problemTitle ?? input.title,
+        problemTitle,
         playlistId: input.playlistId ?? null,
         entryId: input.entryId ?? null
       })

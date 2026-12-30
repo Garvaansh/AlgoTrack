@@ -50,6 +50,10 @@ export function AppShell(): React.JSX.Element {
   const openProblemDialog = useAppStore((state) => state.openProblemDialog)
   const openCategoryDialog = useAppStore((state) => state.openCategoryDialog)
   const openImportDialog = useAppStore((state) => state.openImportDialog)
+  const showBack =
+    page === 'study' ||
+    (page === 'playlists' && Boolean(selectedPlaylistId)) ||
+    (page === 'problems' && Boolean(selectedCategoryId))
 
   const [paletteOpen, setPaletteOpen] = useState(false)
 
@@ -125,7 +129,7 @@ export function AppShell(): React.JSX.Element {
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-toolbar px-3">
             <div className="flex min-w-0 items-center gap-2">
-              {historyLength > 0 && (
+              {historyLength > 0 && showBack && (
                 <Tooltip content="Back" side="bottom">
                   <button
                     type="button"
@@ -164,7 +168,9 @@ export function AppShell(): React.JSX.Element {
                             aria-current={isLast ? 'page' : undefined}
                             className={cn(
                               'min-w-0 truncate',
-                              isLast ? 'font-medium text-foreground' : 'text-muted-foreground'
+                              isLast
+                                ? 'max-w-[46vw] font-medium text-foreground'
+                                : 'max-w-[220px] text-muted-foreground'
                             )}
                           >
                             {crumb.label}
@@ -222,8 +228,40 @@ export function AppShell(): React.JSX.Element {
                 <Button
                   size="sm"
                   variant="secondary"
+                  onClick={() => openImportDialog({ mode: 'import', destination: 'playlist' })}
+                >
+                  <ListVideo className="size-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Import playlist</span>
+                </Button>
+              )}
+              {page === 'problems' && (
+                <Button
+                  size="sm"
+                  variant="secondary"
                   onClick={() =>
-                    openImportDialog({ mode: 'import', categoryId: selectedCategoryId })
+                    openImportDialog({
+                      mode: 'import',
+                      destination: 'problems',
+                      categoryId: selectedCategoryId,
+                      requireCategory: Boolean(selectedCategoryId)
+                    })
+                  }
+                >
+                  <ListVideo className="size-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Import playlist</span>
+                </Button>
+              )}
+              {page === 'categories' && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    openImportDialog({
+                      mode: 'import',
+                      destination: 'problems',
+                      categoryId: selectedCategoryId ?? '',
+                      requireCategory: true
+                    })
                   }
                 >
                   <ListVideo className="size-3.5" aria-hidden="true" />

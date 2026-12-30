@@ -130,9 +130,7 @@ export function ImportReview({
           <span className="truncate text-xs font-medium text-foreground">
             {preview.playlist.title ?? 'YouTube playlist'}
           </span>
-          <span className="text-[11px] text-muted-foreground">
-            {categoryName} · temporary review
-          </span>
+          <span className="text-[11px] text-muted-foreground">{categoryName}</span>
         </div>
         <Button
           size="sm"

@@ -130,7 +130,13 @@ export function CommandPalette({ onClose }: { onClose: () => void }): React.JSX.
         group: 'Actions',
         label: 'Import YouTube playlist',
         icon: <ListVideo className="size-3.5" />,
-        run: () => openImportDialog({ mode: 'import', categoryId: selectedCategoryId })
+        run: () =>
+          openImportDialog({
+            mode: 'import',
+            destination: selectedCategoryId ? 'problems' : 'playlist',
+            categoryId: selectedCategoryId,
+            requireCategory: Boolean(selectedCategoryId)
+          })
       })
     }
     if (matches('New category') || matches('Create category')) {

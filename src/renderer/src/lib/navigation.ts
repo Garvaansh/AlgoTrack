@@ -4,8 +4,10 @@ export type TopLevelPage = Exclude<NavPage, 'study'>
 export interface StudyLocation {
   videoId: string
   videoUrl: string
-  /** Display title for the current tutorial. */
+  /** Primary local label: canonical problem title when linked, otherwise the video title. */
   title: string
+  /** Original YouTube title kept as secondary source metadata when available. */
+  youtubeTitle?: string | null
   problemId: string | null
   problemTitle: string | null
   playlistId: string | null

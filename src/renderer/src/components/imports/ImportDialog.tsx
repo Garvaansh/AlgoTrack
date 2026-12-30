@@ -23,27 +23,18 @@ import {
 import { toUiError, unexpectedError, type UiError } from '@/lib/errors'
 import { parseYouTubePlaylistUrl } from '@shared/youtube'
 import type { CategoryWithProgress } from '@shared/types/category'
-import type { ImportPreview, ImportResult } from '@shared/types/import'
+import type { ImportPreview, ImportPreviewEntry, ImportResult } from '@shared/types/import'
 
 type Step = 'setup' | 'loading' | 'review' | 'result'
 
 function pickInitialCategory(
   categories: CategoryWithProgress[],
-  selectedCategoryId: string | null,
   initial: ImportDialogState
 ): string {
   const ids = new Set(categories.map((category) => category.id))
-  const playlistCategories = initial.playlist?.categoryIds ?? []
   const candidates: Array<string | null | undefined> = [
     initial.categoryId,
-    playlistCategories.length === 1 ? playlistCategories[0] : null,
-    initial.mode === 'resync' &&
-    selectedCategoryId &&
-    playlistCategories.includes(selectedCategoryId)
-      ? selectedCategoryId
-      : null,
-    initial.mode === 'import' ? selectedCategoryId : null,
-    playlistCategories[0]
+    initial.playlist?.categoryIds?.length === 1 ? initial.playlist.categoryIds[0] : null
   ]
   for (const candidate of candidates) {
     if (candidate && ids.has(candidate)) return candidate
@@ -57,23 +48,24 @@ export function ImportDialog({
   initial: ImportDialogState
 }): React.JSX.Element | null {
   const categories = useAppStore((state) => state.categories)
-  const selectedCategoryId = useAppStore((state) => state.selectedCategoryId)
   const youtubeConfigured = useAppStore((state) => state.youtubeConfigured)
   const closeImportDialog = useAppStore((state) => state.closeImportDialog)
   const refreshCategories = useAppStore((state) => state.refreshCategories)
   const refreshCore = useAppStore((state) => state.refreshCore)
   const selectCategory = useAppStore((state) => state.selectCategory)
+  const openPlaylist = useAppStore((state) => state.openPlaylist)
   const navigate = useAppStore((state) => state.navigate)
   const addToast = useAppStore((state) => state.addToast)
 
   const isResync = initial.mode === 'resync'
   const savedPlaylist = initial.playlist ?? null
+  const destination = initial.destination ?? 'playlist'
+  const importingFromSavedPlaylist = !isResync && Boolean(savedPlaylist)
+  const requireCategory = Boolean(initial.requireCategory)
 
   const [step, setStep] = useState<Step>('setup')
   const [playlistUrl, setPlaylistUrl] = useState('')
-  const [categoryId, setCategoryId] = useState(() =>
-    pickInitialCategory(categories, selectedCategoryId, initial)
-  )
+  const [categoryId, setCategoryId] = useState(() => pickInitialCategory(categories, initial))
   const [newCategoryName, setNewCategoryName] = useState('')
   const [creatingCategory, setCreatingCategory] = useState(false)
   const [createCategoryError, setCreateCategoryError] = useState<string | null>(null)
@@ -81,6 +73,8 @@ export function ImportDialog({
   const [categoryError, setCategoryError] = useState<string | null>(null)
   const [setupError, setSetupError] = useState<UiError | null>(null)
   const [preparing, setPreparing] = useState(false)
+  const [savePlaylist, setSavePlaylist] = useState(isResync || destination === 'playlist')
+  const [importProblems, setImportProblems] = useState(!isResync && destination === 'problems')
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const [decisions, setDecisions] = useState<DecisionsMap>({})
   const [confirming, setConfirming] = useState(false)
@@ -113,14 +107,14 @@ export function ImportDialog({
   const expired = preview ? previewExpired || nowMs >= new Date(preview.expiresAt).getTime() : false
 
   const hasReviewDecisions = useMemo(() => {
-    if (!preview || step !== 'review') return false
+    if (!preview || step !== 'review' || !preview.importProblems) return false
     const summary = summarizeDecisions(preview, decisions)
     return summary.selectedEntries > 0 || summary.explicitlySkippedEntries > 0
   }, [preview, decisions, step])
 
   if (!savedPlaylist && isResync) {
     return (
-      <Dialog title="Resynchronize playlist" onClose={closeImportDialog} size="sm">
+      <Dialog title="Resync playlist" onClose={closeImportDialog} size="sm">
         <Notice tone="error" title="Playlist data is missing">
           <p>Close this dialog and start the resync again from the Playlists page.</p>
         </Notice>
@@ -150,7 +144,7 @@ export function ImportDialog({
 
   const validateSetup = (): boolean => {
     let ok = true
-    if (!isResync) {
+    if (!isResync && !importingFromSavedPlaylist) {
       const parsed = parseYouTubePlaylistUrl(playlistUrl)
       if (!parsed) {
         setUrlError('Enter a valid public YouTube playlist URL.')
@@ -159,13 +153,56 @@ export function ImportDialog({
         setUrlError(null)
       }
     }
-    if (!categoryId || !categories.some((category) => category.id === categoryId)) {
-      setCategoryError('Select a target category.')
+    if (importProblems && requireCategory) {
+      if (!categoryId || !categories.some((category) => category.id === categoryId)) {
+        setCategoryError('Select a target category.')
+        ok = false
+      } else {
+        setCategoryError(null)
+      }
+    } else if (categoryId && !categories.some((category) => category.id === categoryId)) {
+      setCategoryId('')
+    }
+    if (!savePlaylist && !importProblems) {
       ok = false
-    } else {
-      setCategoryError(null)
     }
     return ok
+  }
+
+  const buildPrepareInput = (): {
+    targetCategoryId: string
+    request: () => ReturnType<typeof window.api.imports.prepare>
+  } => {
+    const targetCategoryId = preview?.categoryId ?? categoryId
+    if (isResync) {
+      return {
+        targetCategoryId: '',
+        request: () => window.api.imports.prepareResync({ playlistId: savedPlaylist!.id })
+      }
+    }
+    const category = importProblems && targetCategoryId ? targetCategoryId : undefined
+    if (importingFromSavedPlaylist) {
+      return {
+        targetCategoryId,
+        request: () =>
+          window.api.imports.prepare({
+            playlistId: savedPlaylist!.id,
+            savePlaylist,
+            importProblems,
+            categoryId: category
+          })
+      }
+    }
+    return {
+      targetCategoryId,
+      request: () =>
+        window.api.imports.prepare({
+          playlistUrl: playlistUrl.trim(),
+          savePlaylist,
+          importProblems,
+          categoryId: category
+        })
+    }
   }
 
   const prepareFromSetup = async (): Promise<void> => {
@@ -175,15 +212,7 @@ export function ImportDialog({
     setPreparing(true)
     setStep('loading')
     try {
-      const response = isResync
-        ? await window.api.imports.prepareResync({
-            playlistId: savedPlaylist!.id,
-            categoryId
-          })
-        : await window.api.imports.prepare({
-            categoryId,
-            playlistUrl: playlistUrl.trim()
-          })
+      const response = await buildPrepareInput().request()
       if (!mountedRef.current) {
         if (response.ok)
           void window.api.imports.cancelPreview(response.data.previewId).catch(() => undefined)
@@ -215,16 +244,7 @@ export function ImportDialog({
     setRefreshing(true)
     setConfirmError(null)
     try {
-      const targetCategoryId = preview?.categoryId ?? categoryId
-      const response = isResync
-        ? await window.api.imports.prepareResync({
-            playlistId: savedPlaylist!.id,
-            categoryId: targetCategoryId
-          })
-        : await window.api.imports.prepare({
-            categoryId: targetCategoryId,
-            playlistUrl: playlistUrl.trim()
-          })
+      const response = await buildPrepareInput().request()
       if (!mountedRef.current) {
         if (response.ok)
           void window.api.imports.cancelPreview(response.data.previewId).catch(() => undefined)
@@ -273,7 +293,7 @@ export function ImportDialog({
       setCategoryId(response.data.id)
       setCategoryError(null)
       setNewCategoryName('')
-      addToast(`Category "${response.data.name}" created and selected.`)
+      addToast(`Category "${response.data.name}" created.`)
     } catch {
       if (mountedRef.current) setCreateCategoryError('Could not create the category.')
     } finally {
@@ -291,18 +311,30 @@ export function ImportDialog({
       setConfirmError('This preview expired. Refresh the preview first.')
       return
     }
+    if (!preview.canConfirm) {
+      setConfirmError('The playlist was not fully retrieved. Refresh the preview first.')
+      return
+    }
     setConfirmError(null)
     setConfirming(true)
     try {
       const response = await window.api.imports.confirm({
         previewId: preview.previewId,
-        decisions: buildConfirmDecisions(preview, decisions)
+        decisions: preview.importProblems ? buildConfirmDecisions(preview, decisions) : []
       })
       if (!mountedRef.current) return
       if (response.ok) {
         setResult(response.data)
         setStep('result')
-        addToast(isResync ? 'Playlist resync complete.' : 'Playlist import complete.')
+        addToast(
+          isResync
+            ? 'Playlist resync complete.'
+            : preview.savePlaylist && !preview.importProblems
+              ? 'Playlist saved.'
+              : preview.importProblems && !preview.savePlaylist
+                ? 'Problem import complete.'
+                : 'Import complete.'
+        )
         await refreshCore()
       } else if (
         response.error.code === 'IMPORT_PREVIEW_EXPIRED' ||
@@ -321,12 +353,18 @@ export function ImportDialog({
     }
   }
 
-  const goToCategory = (): void => {
-    const id = result?.categoryId ?? preview?.categoryId ?? categoryId
+  const goToDestination = (): void => {
+    const savedId = result?.playlistId ?? null
+    const targetCategoryId = result?.categoryId ?? null
     closeImportDialog()
-    if (id) selectCategory(id)
+    if (result?.savedPlaylist && savedId) openPlaylist(savedId)
+    else if (targetCategoryId) selectCategory(targetCategoryId)
     else navigate('problems')
   }
+
+  const playlistOnlyReview = Boolean(
+    preview && step === 'review' && preview.savePlaylist && !preview.importProblems
+  )
 
   const title =
     step === 'result'
@@ -334,37 +372,36 @@ export function ImportDialog({
         ? 'Resync complete'
         : 'Import complete'
       : step === 'review' && preview
-        ? `Review ${isResync ? 'resync' : 'import'}`
-        : step === 'loading'
-          ? isResync
-            ? 'Preparing resync'
-            : 'Preparing import'
+        ? preview.importProblems
+          ? 'Review import'
           : isResync
-            ? 'Resynchronize YouTube playlist'
-            : 'Import YouTube playlist'
-
-  const description =
-    step === 'result'
-      ? `Target category: ${categoryName}`
-      : step === 'review'
-        ? `Target category: ${categoryName}`
+            ? 'Review resync'
+            : 'Save playlist'
         : step === 'loading'
-          ? 'Retrieving playlist details and problem links from YouTube.'
+          ? 'Retrieving playlist'
           : isResync
-            ? 'Refresh a saved playlist for one category. Nothing is saved until you confirm.'
-            : 'Retrieve a YouTube playlist and review entries. Nothing is saved until you confirm.'
+            ? 'Resync playlist'
+            : !importProblems
+              ? 'Save YouTube playlist'
+              : destination === 'playlist' && savePlaylist
+                ? 'Import playlist and problems'
+                : importingFromSavedPlaylist
+                  ? 'Import problems from playlist'
+                  : 'Import coding problems'
 
-  const dialogSize = step === 'review' ? 'preview' : step === 'result' ? 'lg' : 'md'
+  const dialogSize =
+    step === 'review' && preview?.importProblems ? 'preview' : step === 'result' ? 'lg' : 'md'
 
   return (
     <>
       <Dialog
         title={title}
-        description={description}
         onClose={step === 'loading' ? undefined : handleClose}
         size={dialogSize}
         bodyClassName={
-          step === 'review' ? 'flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-2.5' : undefined
+          step === 'review' && preview?.importProblems
+            ? 'flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-2.5'
+            : undefined
         }
         footer={
           step === 'setup' ? (
@@ -379,7 +416,11 @@ export function ImportDialog({
                 disabled={preparing || youtubeConfigured === false}
               >
                 <RotateCw className="size-3.5" aria-hidden="true" />
-                {isResync ? 'Prepare resync' : 'Retrieve playlist'}
+                {isResync
+                  ? 'Prepare resync'
+                  : importProblems && !savePlaylist
+                    ? 'Find problems'
+                    : 'Retrieve playlist'}
               </Button>
             </>
           ) : step === 'result' ? (
@@ -387,8 +428,26 @@ export function ImportDialog({
               <Button variant="secondary" onClick={handleClose}>
                 Close
               </Button>
-              <Button variant="primary" onClick={goToCategory}>
-                Go to category
+              <Button variant="primary" onClick={goToDestination}>
+                {result?.savedPlaylist
+                  ? 'Open playlist'
+                  : result?.categoryId
+                    ? 'Go to category'
+                    : 'View problems'}
+              </Button>
+            </>
+          ) : playlistOnlyReview ? (
+            <>
+              <Button variant="ghost" onClick={handleClose} disabled={confirming || refreshing}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => void handleConfirm()}
+                disabled={confirming || refreshing || expired || !preview?.canConfirm}
+              >
+                {confirming && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+                {isResync ? 'Resync playlist' : 'Save playlist'}
               </Button>
             </>
           ) : undefined
@@ -435,15 +494,17 @@ export function ImportDialog({
               </Notice>
             )}
 
-            {isResync && savedPlaylist ? (
-              <div className="rounded-md border border-border-subtle bg-input px-2.5 py-2 text-xs">
-                <p className="font-medium text-foreground">
-                  {savedPlaylist.title ?? 'YouTube title unavailable'}
-                </p>
-                <p className="mt-0.5 truncate font-mono text-[10px] text-subtle-foreground">
-                  {savedPlaylist.playlistUrl}
-                </p>
-              </div>
+            {isResync || importingFromSavedPlaylist ? (
+              savedPlaylist && (
+                <div className="rounded-md border border-border-subtle bg-input px-2.5 py-2 text-xs">
+                  <p className="font-medium text-foreground">
+                    {savedPlaylist.title ?? 'YouTube playlist'}
+                  </p>
+                  <p className="mt-0.5 truncate font-mono text-[10px] text-subtle-foreground">
+                    {savedPlaylist.playlistUrl}
+                  </p>
+                </div>
+              )
             ) : (
               <Field label="YouTube playlist URL" htmlFor="import-playlist-url" error={urlError}>
                 <Input
@@ -458,74 +519,100 @@ export function ImportDialog({
               </Field>
             )}
 
-            <Field label="Target category" htmlFor="import-target-category" error={categoryError}>
-              <Select
-                id="import-target-category"
-                value={categoryId}
-                onChange={(event) => {
-                  setCategoryId(event.target.value)
-                  setCategoryError(null)
-                }}
-                aria-invalid={Boolean(categoryError)}
-              >
-                <option value="">Select a category...</option>
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name} ({category.progress.solved}/{category.progress.total})
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            <div className="flex flex-col gap-1.5 rounded-md border border-border-subtle bg-panel p-2">
-              <label
-                htmlFor="import-new-category"
-                className="text-[11px] font-medium text-muted-foreground"
-              >
-                New category
-              </label>
-              <div className="flex gap-1.5">
-                <Input
-                  id="import-new-category"
-                  value={newCategoryName}
-                  onChange={(event) => setNewCategoryName(event.target.value)}
-                  placeholder="Category name"
-                  maxLength={100}
-                  aria-invalid={Boolean(createCategoryError)}
-                  disabled={creatingCategory}
-                  className="h-7 min-w-0 flex-1 text-xs"
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault()
-                      void createCategoryInline()
-                    }
+            {!isResync && destination === 'playlist' && (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+                <input
+                  type="checkbox"
+                  checked={importProblems}
+                  onChange={(event) => {
+                    setImportProblems(event.target.checked)
+                    if (!event.target.checked) setCategoryError(null)
                   }}
+                  className="size-3.5 accent-[var(--palette-primary)]"
                 />
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => void createCategoryInline()}
-                  disabled={creatingCategory}
-                >
-                  {creatingCategory ? (
-                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <FolderPlus className="size-3.5" aria-hidden="true" />
-                  )}
-                  Create
-                </Button>
-              </div>
-              {createCategoryError && (
-                <p role="alert" className="flex items-center gap-1.5 text-[11px] text-foreground">
-                  <AlertCircle className="size-3.5" aria-hidden="true" />
-                  {createCategoryError}
-                </p>
-              )}
-            </div>
+                Also import coding problems
+              </label>
+            )}
 
-            <p className="text-[11px] text-subtle-foreground">
-              Uses the YouTube Data API. Preview data stays in memory for 15 minutes.
-            </p>
+            {!isResync && destination === 'problems' && (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+                <input
+                  type="checkbox"
+                  checked={savePlaylist}
+                  onChange={(event) => setSavePlaylist(event.target.checked)}
+                  className="size-3.5 accent-[var(--palette-primary)]"
+                />
+                Also save playlist
+              </label>
+            )}
+
+            {importProblems && !isResync && (
+              <>
+                <Field label="Category" htmlFor="import-target-category" error={categoryError}>
+                  <Select
+                    id="import-target-category"
+                    value={categoryId}
+                    onChange={(event) => {
+                      setCategoryId(event.target.value)
+                      setCategoryError(null)
+                    }}
+                    aria-invalid={Boolean(categoryError)}
+                  >
+                    <option value="">
+                      {requireCategory ? 'Select a category...' : 'No category'}
+                    </option>
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.name} ({category.progress.solved}/{category.progress.total})
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+
+                <details className="rounded-md border border-border-subtle bg-panel px-2.5 py-2 text-xs">
+                  <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+                    New category
+                  </summary>
+                  <div className="mt-2 flex flex-col gap-1.5">
+                    <div className="flex gap-1.5">
+                      <Input
+                        id="import-new-category"
+                        value={newCategoryName}
+                        onChange={(event) => setNewCategoryName(event.target.value)}
+                        placeholder="Category name"
+                        maxLength={100}
+                        aria-label="New category name"
+                        aria-invalid={Boolean(createCategoryError)}
+                        disabled={creatingCategory}
+                        className="h-7 min-w-0 flex-1 text-xs"
+                      />
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void createCategoryInline()}
+                        disabled={creatingCategory}
+                      >
+                        {creatingCategory ? (
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <FolderPlus className="size-3.5" aria-hidden="true" />
+                        )}
+                        Create
+                      </Button>
+                    </div>
+                    {createCategoryError && (
+                      <p
+                        role="alert"
+                        className="flex items-center gap-1.5 text-[11px] text-foreground"
+                      >
+                        <AlertCircle className="size-3.5" aria-hidden="true" />
+                        {createCategoryError}
+                      </p>
+                    )}
+                  </div>
+                </details>
+              </>
+            )}
           </form>
         )}
 
@@ -533,9 +620,7 @@ export function ImportDialog({
           <div className="flex flex-col items-center gap-3 py-10 text-center">
             <Loader2 className="size-6 animate-spin text-foreground" aria-hidden="true" />
             <p role="status" className="text-sm font-medium text-foreground">
-              {isResync
-                ? 'Retrieving playlist for resync...'
-                : 'Retrieving playlist from YouTube...'}
+              Retrieving playlist from YouTube...
             </p>
             <p className="max-w-md text-xs text-muted-foreground">
               Large playlists can take a moment.
@@ -543,11 +628,11 @@ export function ImportDialog({
           </div>
         )}
 
-        {step === 'review' && preview && (
+        {step === 'review' && preview && preview.importProblems && (
           <ImportReview
             preview={preview}
             decisions={decisions}
-            categoryName={categoryName}
+            categoryName={preview.categoryId ? categoryName : 'No category'}
             expired={expired}
             refreshing={refreshing}
             confirming={confirming}
@@ -570,10 +655,55 @@ export function ImportDialog({
           />
         )}
 
+        {playlistOnlyReview && preview && (
+          <div className="flex min-h-0 flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>
+                {preview.playlist.title ?? preview.playlist.youtubePlaylistId} ·{' '}
+                {preview.entries.length} {preview.entries.length === 1 ? 'video' : 'videos'}
+              </span>
+              {confirmError && <span className="text-foreground">{confirmError}</span>}
+            </div>
+            {!preview.isComplete && (
+              <Notice tone="warning" title="The playlist was not fully retrieved">
+                <p>Refresh the preview before saving.</p>
+              </Notice>
+            )}
+            {expired && (
+              <Notice
+                tone="warning"
+                title="This preview expired"
+                actions={
+                  <Button size="sm" variant="secondary" onClick={() => void prepareFreshPreview()}>
+                    Refresh
+                  </Button>
+                }
+              />
+            )}
+            <ul className="max-h-[52vh] divide-y divide-border-subtle overflow-y-auto rounded-md border border-border-subtle bg-panel">
+              {preview.entries.map((entry: ImportPreviewEntry, index) => (
+                <li key={entry.entryId} className="flex items-center gap-2.5 px-2.5 py-1.5 text-xs">
+                  <span className="w-6 shrink-0 text-right font-mono text-[10px] text-subtle-foreground tabular-nums">
+                    {index + 1}
+                  </span>
+                  <span
+                    className={cnText(entry.availability === 'unavailable')}
+                    title={entry.originalTitle ?? undefined}
+                  >
+                    {entry.originalTitle ??
+                      (entry.availability === 'unavailable'
+                        ? 'Unavailable video'
+                        : 'Untitled video')}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {step === 'result' && result && (
           <ImportResultView
             result={result}
-            isResync={isResync}
             playlistLabel={preview?.playlist.title ?? preview?.playlist.youtubePlaylistId ?? ''}
             categoryName={categoryName}
           />
@@ -588,45 +718,65 @@ export function ImportDialog({
           onCancel={() => setDiscardOpen(false)}
           onConfirm={discardAndClose}
         >
-          <p>
-            Your import decisions have not been saved. Nothing has been written to the database.
-          </p>
+          <p>Your import decisions have not been saved.</p>
         </ConfirmDialog>
       )}
     </>
   )
 }
 
+function cnText(unavailable: boolean): string {
+  return unavailable
+    ? 'min-w-0 flex-1 truncate text-subtle-foreground line-through'
+    : 'min-w-0 flex-1 truncate text-foreground'
+}
+
 function ImportResultView({
   result,
-  isResync,
   playlistLabel,
   categoryName
 }: {
   result: ImportResult
-  isResync: boolean
   playlistLabel: string
   categoryName: string
 }): React.JSX.Element {
-  const stats: Array<{ label: string; value: number }> = [
-    { label: 'Selected', value: result.selectedEntries },
-    { label: 'Problems created', value: result.createdProblems },
-    { label: 'Existing problems used', value: result.reusedProblems },
-    { label: 'Category links added', value: result.newCategoryAssociations },
-    { label: 'Tutorial links added', value: result.newTutorialAssociations },
-    { label: 'Tutorial links refreshed', value: result.refreshedTutorialAssociations },
-    { label: 'Tutorial links removed', value: result.removedTutorialAssociations },
-    { label: 'Skipped', value: result.skippedEntries }
-  ]
+  const stats: Array<{ label: string; value: number }> = []
+  const showProblemStats =
+    !result.savedPlaylist ||
+    result.selectedEntries > 0 ||
+    result.createdProblems > 0 ||
+    result.reusedProblems > 0 ||
+    result.newTutorialAssociations > 0 ||
+    result.skippedEntries > 0
+  if (result.savedPlaylist)
+    stats.push({ label: 'Playlist videos', value: result.savedPlaylistEntries })
+  if (showProblemStats) {
+    stats.push(
+      { label: 'Selected', value: result.selectedEntries },
+      { label: 'Problems created', value: result.createdProblems },
+      { label: 'Existing problems used', value: result.reusedProblems }
+    )
+    if (result.categoryId) {
+      stats.push({ label: 'Category links added', value: result.newCategoryAssociations })
+    }
+    stats.push(
+      { label: 'Tutorial links added', value: result.newTutorialAssociations },
+      { label: 'Tutorial links refreshed', value: result.refreshedTutorialAssociations },
+      { label: 'Skipped', value: result.skippedEntries }
+    )
+  }
+  if (result.removedTutorialAssociations > 0) {
+    stats.push({ label: 'Tutorial links removed', value: result.removedTutorialAssociations })
+  }
 
   return (
     <div className="flex flex-col gap-3">
       <p className="flex items-center gap-1.5 text-xs text-foreground">
         <CheckCircle2 className="size-3.5" aria-hidden="true" />
-        Saved to {categoryName}
-        {playlistLabel ? ` · ${playlistLabel}` : ''}
+        {result.savedPlaylist ? playlistLabel || 'Playlist' : categoryName}
+        {result.savedPlaylist && result.categoryId ? ` · ${categoryName}` : ''}
       </p>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {stats.map((stat) => (
           <div
             key={stat.label}
@@ -639,11 +789,6 @@ function ImportResultView({
           </div>
         ))}
       </dl>
-      {isResync && result.removedTutorialAssociations > 0 && (
-        <p className="text-[11px] text-muted-foreground">
-          Removed links belonged only to the playlist. Problems and progress stay.
-        </p>
-      )}
     </div>
   )
 }
