@@ -62,7 +62,7 @@ export function CategoryFormDialog(): React.JSX.Element | null {
         setError(response.error.message)
       }
     } catch {
-      setError('The operation failed. Check the application logs and try again.')
+      setError('Could not save the category. Try again.')
     } finally {
       setSubmitting(false)
     }
@@ -90,11 +90,16 @@ export function CategoryFormDialog(): React.JSX.Element | null {
         </>
       }
     >
-      <form id="category-form" onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-3" noValidate>
+      <form
+        id="category-form"
+        onSubmit={(event) => void handleSubmit(event)}
+        className="flex flex-col gap-3"
+        noValidate
+      >
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-md border border-destructive bg-[color-mix(in_srgb,var(--palette-accent)_28%,transparent)] px-2.5 py-2 text-xs"
+            className="flex items-start gap-2 rounded-md border border-destructive bg-destructive/15 px-2.5 py-2 text-xs"
           >
             <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>{error}</span>

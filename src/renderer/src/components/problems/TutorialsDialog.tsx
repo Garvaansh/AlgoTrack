@@ -215,7 +215,7 @@ export function TutorialsDialog(): React.JSX.Element | null {
         {actionError && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-md border border-destructive bg-[color-mix(in_srgb,var(--palette-accent)_28%,transparent)] px-2.5 py-2 text-xs"
+            className="flex items-start gap-2 rounded-md border border-destructive bg-destructive/15 px-2.5 py-2 text-xs"
           >
             <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>{actionError}</span>
@@ -229,7 +229,10 @@ export function TutorialsDialog(): React.JSX.Element | null {
               Loading tutorial sources...
             </p>
           ) : loadError ? (
-            <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive px-2.5 py-2 text-xs">
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-2 rounded-md border border-destructive px-2.5 py-2 text-xs"
+            >
               <span>{loadError}</span>
               <Button size="sm" variant="secondary" onClick={reloadSources}>
                 Retry
@@ -276,11 +279,23 @@ export function TutorialsDialog(): React.JSX.Element | null {
                               className="min-w-[220px] flex-1 font-mono text-xs"
                               disabled={isBusy}
                             />
-                            <Button size="sm" variant="primary" onClick={() => void saveEdit(source)} disabled={isBusy}>
-                              {isBusy && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() => void saveEdit(source)}
+                              disabled={isBusy}
+                            >
+                              {isBusy && (
+                                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                              )}
                               Save
                             </Button>
-                            <Button size="sm" variant="ghost" onClick={() => setEditingId(null)} disabled={isBusy}>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setEditingId(null)}
+                              disabled={isBusy}
+                            >
                               Cancel
                             </Button>
                           </div>
@@ -346,7 +361,12 @@ export function TutorialsDialog(): React.JSX.Element | null {
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-2 py-1.5 text-xs">
                         <span>Remove this manual tutorial link?</span>
                         <div className="flex gap-1.5">
-                          <Button size="sm" variant="ghost" onClick={() => setPendingRemoveId(null)} disabled={isBusy}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setPendingRemoveId(null)}
+                            disabled={isBusy}
+                          >
                             Cancel
                           </Button>
                           <Button
@@ -355,7 +375,9 @@ export function TutorialsDialog(): React.JSX.Element | null {
                             onClick={() => void removeSource(source)}
                             disabled={isBusy}
                           >
-                            {isBusy && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+                            {isBusy && (
+                              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                            )}
                             Remove
                           </Button>
                         </div>

@@ -7,7 +7,12 @@ import { Checkbox, Field, Input, Select } from '@/components/ui/input'
 import { Notice } from '@/components/ui/primitives'
 import { isProblemConflictDetails } from '@/lib/errors'
 import { DIFFICULTY_LABELS, PLATFORM_LABELS, formatDifficulty, formatPlatform } from '@/lib/format'
-import { PROBLEM_PLATFORMS, DIFFICULTIES, type ProblemPlatform, type Difficulty } from '@shared/types/problem'
+import {
+  PROBLEM_PLATFORMS,
+  DIFFICULTIES,
+  type ProblemPlatform,
+  type Difficulty
+} from '@shared/types/problem'
 import type { ProblemConflictDetails } from '@shared/types/problem'
 import { isHttpUrl } from '@shared/url'
 
@@ -45,9 +50,10 @@ export function ProblemFormDialog(): React.JSX.Element | null {
 
   const [errors, setErrors] = useState<FormErrors>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [conflict, setConflict] = useState<{ message: string; details: ProblemConflictDetails } | null>(
-    null
-  )
+  const [conflict, setConflict] = useState<{
+    message: string
+    details: ProblemConflictDetails
+  } | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [associatingId, setAssociatingId] = useState<string | null>(null)
 
@@ -105,7 +111,10 @@ export function ProblemFormDialog(): React.JSX.Element | null {
           await refreshCore()
           return
         }
-        if (response.error.code === 'CONFLICT' && isProblemConflictDetails(response.error.details)) {
+        if (
+          response.error.code === 'CONFLICT' &&
+          isProblemConflictDetails(response.error.details)
+        ) {
           setConflict({ message: response.error.message, details: response.error.details })
         } else {
           setSubmitError(response.error.message)
@@ -134,7 +143,7 @@ export function ProblemFormDialog(): React.JSX.Element | null {
         setSubmitError(response.error.message)
       }
     } catch {
-      setSubmitError('The operation failed. Check the application logs and try again.')
+      setSubmitError('Could not save the problem. Try again.')
     } finally {
       setSubmitting(false)
     }
@@ -169,7 +178,7 @@ export function ProblemFormDialog(): React.JSX.Element | null {
       close()
       await refreshCore()
     } catch {
-      setSubmitError('The operation failed. Check the application logs and try again.')
+      setSubmitError('Could not save the problem. Try again.')
     } finally {
       setAssociatingId(null)
     }
@@ -212,11 +221,16 @@ export function ProblemFormDialog(): React.JSX.Element | null {
         </>
       }
     >
-      <form id="problem-form" onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-3" noValidate>
+      <form
+        id="problem-form"
+        onSubmit={(event) => void handleSubmit(event)}
+        className="flex flex-col gap-3"
+        noValidate
+      >
         {submitError && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-md border border-destructive bg-[color-mix(in_srgb,var(--palette-accent)_28%,transparent)] px-2.5 py-2 text-xs"
+            className="flex items-start gap-2 rounded-md border border-destructive bg-destructive/15 px-2.5 py-2 text-xs"
           >
             <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>{submitError}</span>
@@ -224,14 +238,14 @@ export function ProblemFormDialog(): React.JSX.Element | null {
         )}
 
         {conflict && (
-          <Notice tone="warning" title="A matching problem already exists">
+          <Notice tone="warning" title="This problem already exists">
             <p>{conflict.message}</p>
-            <p className="mt-1">Nothing was overwritten or merged. Your completion progress is unchanged.</p>
+            <p className="mt-1">Nothing was overwritten. Your progress is unchanged.</p>
             <ul className="mt-2 flex flex-col gap-2">
               {conflict.details.existingProblems.map((existing) => (
                 <li
                   key={existing.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle bg-background/40 px-2 py-1.5"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle bg-input px-2 py-1.5"
                 >
                   <div className="min-w-0">
                     <p className="truncate font-medium text-foreground">{existing.title}</p>
@@ -265,9 +279,7 @@ export function ProblemFormDialog(): React.JSX.Element | null {
                 </li>
               ))}
             </ul>
-            <p className="mt-2">
-              Or correct the entered details and save again.
-            </p>
+            <p className="mt-2">Or correct the details and save again.</p>
           </Notice>
         )}
 

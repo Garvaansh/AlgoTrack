@@ -1,8 +1,5 @@
 import type { Difficulty, ProblemPlatform } from '@shared/types/problem'
-import type {
-  ImportResolutionStatus,
-  RemovedPlaylistSource
-} from '@shared/types/import'
+import type { ImportResolutionStatus, RemovedPlaylistSource } from '@shared/types/import'
 
 export const PLATFORM_LABELS: Record<ProblemPlatform, string> = {
   leetcode: 'LeetCode',
@@ -19,22 +16,22 @@ export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
 }
 
 export const RESOLUTION_LABELS: Record<ImportResolutionStatus, string> = {
-  existing_problem: 'Existing problem match',
-  explicit_reference: 'Problem link found',
-  ambiguous: 'Ambiguous',
-  unresolved: 'No problem reference',
-  unavailable: 'Unavailable video',
+  existing_problem: 'Existing',
+  explicit_reference: 'New',
+  ambiguous: 'Needs review',
+  unresolved: 'Needs review',
+  unavailable: 'Unavailable',
   conflict: 'Conflict'
 }
 
 export const CONFLICT_REASON_LABELS: Record<string, string> = {
-  identity_mismatch: 'The problem URL and platform identifier point to different local problems.',
+  identity_mismatch: 'The problem URL and platform identifier point to different problems.',
   source_association_mismatch:
-    'This video is already linked to a different local problem in this playlist.',
-  multiple_local_matches: 'Several local problems match this reference.',
-  multiple_problem_references: 'The entry references several different local problems.',
-  multiple_explicit_references: 'The entry contains more than one coding problem link.',
-  conflict: 'This entry conflicts with existing local data.'
+    'This video is already linked to a different problem in this playlist.',
+  multiple_local_matches: 'Several problems match this reference.',
+  multiple_problem_references: 'The entry references several different problems.',
+  multiple_explicit_references: 'The entry contains more than one problem link.',
+  conflict: 'This entry conflicts with existing data.'
 }
 
 export const UNAVAILABLE_REASON_LABELS: Record<string, string> = {

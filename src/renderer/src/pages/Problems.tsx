@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   CheckCircle2,
   Circle,
+  Copy,
   ExternalLink,
   FolderMinus,
   ListVideo,
@@ -15,7 +16,8 @@ import {
 } from 'lucide-react'
 import { useAppStore } from '@/store/app'
 import { Button } from '@/components/ui/button'
-import { Checkbox, Input, Select } from '@/components/ui/input'
+import { CompletionToggle } from '@/components/ui/completion-toggle'
+import { Input, Select } from '@/components/ui/input'
 import { ActionMenu, type ActionMenuItem } from '@/components/ui/action-menu'
 import { Badge } from '@/components/ui/primitives'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -121,6 +123,19 @@ export function Problems(): React.JSX.Element {
       if (!response.ok) addToast(response.error.message, 'error')
     } catch {
       addToast('Could not open the link.', 'error')
+    }
+  }
+
+  const copyUrl = async (url: string, label: string): Promise<void> => {
+    try {
+      const response = await window.api.copyText(url)
+      if (response.ok) {
+        addToast(`${label} copied.`)
+      } else {
+        addToast('Could not copy the link.', 'error')
+      }
+    } catch {
+      addToast('Could not copy the link.', 'error')
     }
   }
 
@@ -240,10 +255,10 @@ export function Problems(): React.JSX.Element {
 
   const isFiltered = Boolean(
     filters.search.trim() ||
-      filters.platform ||
-      filters.difficulty ||
-      filters.status !== 'all' ||
-      selectedCategoryId
+    filters.platform ||
+    filters.difficulty ||
+    filters.status !== 'all' ||
+    selectedCategoryId
   )
   const hasActiveFiltersWithoutCategory = Boolean(
     filters.search.trim() || filters.platform || filters.difficulty || filters.status !== 'all'
@@ -259,7 +274,7 @@ export function Problems(): React.JSX.Element {
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="min-w-0 truncate text-base font-semibold">
+            <h1 className="min-w-0 truncate text-[15px] font-semibold">
               {selectedCategory ? selectedCategory.name : 'All Problems'}
             </h1>
             {selectedCategory && (
@@ -294,22 +309,9 @@ export function Problems(): React.JSX.Element {
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {selectedCategory
-              ? 'Problems in this category, in their saved category order.'
-              : 'All canonical problems, most recently updated first.'}
+              ? 'Problems in this category, in saved order.'
+              : 'All problems, most recently updated first.'}
           </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={() => openProblemDialog({ mode: 'create' })}>
-            <Plus className="size-3.5" aria-hidden="true" />
-            New problem
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => openImportDialog({ mode: 'import', categoryId: selectedCategoryId })}
-          >
-            <ListVideo className="size-3.5" aria-hidden="true" />
-            Import playlist
-          </Button>
         </div>
       </header>
 
@@ -393,25 +395,22 @@ export function Problems(): React.JSX.Element {
           )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-          <span>
-            Search and filters use the local PostgreSQL database.
+          <span role="status" className="inline-flex items-center gap-1">
             {loading && problems.length > 0 && (
-              <span role="status" className="ml-2 inline-flex items-center gap-1">
+              <>
                 <Loader2 className="size-3 animate-spin" aria-hidden="true" />
                 Refreshing...
-              </span>
+              </>
             )}
           </span>
-          <span className="flex items-center gap-2">
+          <span>
             {pluralize(problems.length, 'problem')}
-            {isFiltered ? ' in the current view' : ''}
+            {isFiltered ? ' in view' : ''}
           </span>
         </div>
       </section>
 
-      {error && (
-        <ErrorState message={error} onRetry={() => setReloadTick((tick) => tick + 1)} />
-      )}
+      {error && <ErrorState message={error} onRetry={() => setReloadTick((tick) => tick + 1)} />}
 
       {loading && problems.length === 0 && !error ? (
         <LoadingState label="Loading problems..." />
@@ -458,7 +457,7 @@ export function Problems(): React.JSX.Element {
               Problems {selectedCategory ? `in category ${selectedCategory.name}` : 'in AlgoTrack'}
             </caption>
             <thead>
-              <tr className="border-b border-border-subtle bg-[color-mix(in_srgb,var(--palette-surface)_55%,var(--palette-background))] text-[11px] text-muted-foreground">
+              <tr className="border-b border-border-subtle bg-toolbar text-[11px] text-muted-foreground">
                 <th scope="col" className="w-10 px-2 py-2 text-center font-medium">
                   <span className="sr-only">Completion</span>
                   <CheckCircle2 className="mx-auto size-3.5" aria-hidden="true" />
@@ -516,9 +515,23 @@ export function Problems(): React.JSX.Element {
                     onSelect: () => openTutorialsDialog(problem)
                   }
                 )
+                if (problem.problemUrl) {
+                  menuItems.push({
+                    label: 'Copy problem URL',
+                    icon: <Copy className="size-3.5" aria-hidden="true" />,
+                    onSelect: () => void copyUrl(problem.problemUrl as string, 'Problem URL')
+                  })
+                }
+                if (tutorialUrl) {
+                  menuItems.push({
+                    label: 'Copy tutorial URL',
+                    icon: <Copy className="size-3.5" aria-hidden="true" />,
+                    onSelect: () => void copyUrl(tutorialUrl, 'Tutorial URL')
+                  })
+                }
                 if (selectedCategoryId && inSelectedCategory) {
                   menuItems.push({
-                    label: 'Remove from this category',
+                    label: 'Remove from category',
                     icon: <FolderMinus className="size-3.5" aria-hidden="true" />,
                     onSelect: () => {
                       setActionError(null)
@@ -527,7 +540,7 @@ export function Problems(): React.JSX.Element {
                   })
                 }
                 menuItems.push({
-                  label: 'Delete globally',
+                  label: 'Delete problem',
                   icon: <Trash2 className="size-3.5" aria-hidden="true" />,
                   danger: true,
                   onSelect: () => {
@@ -538,22 +551,19 @@ export function Problems(): React.JSX.Element {
                 return (
                   <tr
                     key={problem.id}
-                    className="border-b border-border-subtle last:border-b-0 hover:bg-hover/60"
+                    className="border-b border-border-subtle last:border-b-0 hover:bg-row-hover"
                   >
                     <td className="px-2 py-1.5 text-center align-middle">
-                      <span className="inline-flex items-center justify-center gap-1">
-                        <Checkbox
-                          checked={problem.isSolved}
-                          disabled={solving}
-                          onChange={() => void toggleSolved(problem)}
-                          aria-label={`Mark ${problem.title} as ${problem.isSolved ? 'pending' : 'solved'}`}
-                          title={problem.isSolved ? 'Solved. Select to mark pending.' : 'Pending. Select to mark solved.'}
-                          className={solving ? 'opacity-40' : undefined}
-                        />
-                        {solving && (
-                          <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-                        )}
-                      </span>
+                      <CompletionToggle
+                        checked={problem.isSolved}
+                        busy={solving}
+                        label={
+                          problem.isSolved
+                            ? `Mark ${problem.title} as pending`
+                            : `Mark ${problem.title} as solved`
+                        }
+                        onChange={() => void toggleSolved(problem)}
+                      />
                     </td>
                     <td className="max-w-0 px-2 py-1.5 align-middle">
                       <div className="flex min-w-0 flex-col">
@@ -601,7 +611,11 @@ export function Problems(): React.JSX.Element {
                       ) : (
                         <span className="flex flex-wrap items-center gap-1">
                           {problem.categories.slice(0, 2).map((category) => (
-                            <Badge key={category.id} tone="muted" className="max-w-[110px] truncate">
+                            <Badge
+                              key={category.id}
+                              tone="muted"
+                              className="max-w-[110px] truncate"
+                            >
                               {category.name}
                             </Badge>
                           ))}
@@ -663,11 +677,7 @@ export function Problems(): React.JSX.Element {
 
       {pendingAction && (
         <ConfirmDialog
-          title={
-            pendingAction.type === 'delete'
-              ? 'Delete problem globally'
-              : 'Remove from this category'
-          }
+          title={pendingAction.type === 'delete' ? 'Delete problem' : 'Remove from category'}
           confirmLabel={pendingAction.type === 'delete' ? 'Delete problem' : 'Remove from category'}
           tone="danger"
           busy={actionBusy}
@@ -689,8 +699,8 @@ export function Problems(): React.JSX.Element {
                 from all categories?
               </p>
               <p>
-                This removes the canonical problem, every category link, all tutorial links, and its
-                completion progress. This cannot be undone.
+                This removes the problem, its category links, tutorial links, and completion
+                progress. This cannot be undone.
               </p>
             </>
           ) : (
@@ -729,12 +739,12 @@ export function Problems(): React.JSX.Element {
             Delete the category{' '}
             <span className="font-medium text-foreground">
               &ldquo;{selectedCategory.name}&rdquo;
-            </span>?
+            </span>
+            ?
           </p>
           <p>
-            This removes the category and its problem links. Canonical problems, completion progress,
-            manual tutorials, and playlists are kept. Problems stay available in All Problems and
-            other categories.
+            The category and its problem links are removed. Problems, progress, manual tutorials,
+            and playlists are kept. Problems stay available in All Problems and other categories.
           </p>
         </ConfirmDialog>
       )}

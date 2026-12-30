@@ -29,7 +29,7 @@ export function Categories(): React.JSX.Element {
     try {
       const response = await window.api.categories.delete(pendingDelete.id)
       if (response.ok) {
-        addToast(`Category "${pendingDelete.name}" deleted. Canonical problems were kept.`)
+        addToast(`Category "${pendingDelete.name}" deleted. Problems were kept.`)
         if (selectedCategoryId === pendingDelete.id) selectCategory(null)
         setPendingDelete(null)
         await refreshCore()
@@ -47,9 +47,9 @@ export function Categories(): React.JSX.Element {
     <div className="flex flex-col gap-3 p-4">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-base font-semibold">Categories</h1>
+          <h1 className="text-[15px] font-semibold">Categories</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Create categories, track topic progress, and keep problems organized.
+            Group problems and track topic progress.
           </p>
         </div>
         <Button variant="primary" onClick={() => openCategoryDialog({ mode: 'create' })}>
@@ -68,7 +68,7 @@ export function Categories(): React.JSX.Element {
         <EmptyState
           icon={<Layers className="size-5" aria-hidden="true" />}
           title="No categories yet"
-          description="Create categories such as arrays, trees, or dynamic programming. You can add or move problems at any time."
+          description="Create categories such as Arrays, Trees, or Dynamic Programming."
           action={
             <Button variant="primary" onClick={() => openCategoryDialog({ mode: 'create' })}>
               <FolderPlus className="size-3.5" aria-hidden="true" />
@@ -146,11 +146,6 @@ export function Categories(): React.JSX.Element {
         </div>
       )}
 
-      <p className="text-[11px] text-subtle-foreground">
-        Category totals can overlap. A problem in several categories counts once in overall progress.
-        Deleting a category removes only its category links. Problems and progress stay.
-      </p>
-
       {pendingDelete && (
         <ConfirmDialog
           title="Delete category"
@@ -167,13 +162,11 @@ export function Categories(): React.JSX.Element {
         >
           <p>
             Delete the category{' '}
-            <span className="font-medium text-foreground">
-              &ldquo;{pendingDelete.name}&rdquo;
-            </span>?
+            <span className="font-medium text-foreground">&ldquo;{pendingDelete.name}&rdquo;</span>?
           </p>
           <p>
-            Its category links are removed. Canonical problems, completion progress, manual tutorial
-            links, playlists, and other categories are preserved. This cannot be undone.
+            Its category links are removed. Problems, completion progress, manual tutorial links,
+            playlists, and other categories are preserved. This cannot be undone.
           </p>
         </ConfirmDialog>
       )}
