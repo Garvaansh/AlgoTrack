@@ -12,7 +12,8 @@ const api: AlgoTrackApi = {
     get: (id) => ipcRenderer.invoke(IPC_CHANNELS.categoriesGet, id),
     create: (input) => ipcRenderer.invoke(IPC_CHANNELS.categoriesCreate, input),
     update: (input) => ipcRenderer.invoke(IPC_CHANNELS.categoriesUpdate, input),
-    delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.categoriesDelete, id)
+    deletePreview: (id) => ipcRenderer.invoke(IPC_CHANNELS.categoriesDeletePreview, id),
+    delete: (input) => ipcRenderer.invoke(IPC_CHANNELS.categoriesDelete, input)
   },
 
   problems: {
@@ -52,11 +53,19 @@ const api: AlgoTrackApi = {
   playlists: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.playlistsList),
     get: (id) => ipcRenderer.invoke(IPC_CHANNELS.playlistsGet, id),
+    getDetail: (id) => ipcRenderer.invoke(IPC_CHANNELS.playlistsGetDetail, id),
     listForCategory: (categoryId) =>
       ipcRenderer.invoke(IPC_CHANNELS.playlistsListForCategory, categoryId),
     removeFromCategory: (input) =>
       ipcRenderer.invoke(IPC_CHANNELS.playlistsRemoveFromCategory, input),
-    deleteLocalData: (id) => ipcRenderer.invoke(IPC_CHANNELS.playlistsDeleteLocalData, id)
+    deleteLocalData: (id) => ipcRenderer.invoke(IPC_CHANNELS.playlistsDeleteLocalData, id),
+    setEntryWatched: (input) => ipcRenderer.invoke(IPC_CHANNELS.playlistsSetEntryWatched, input)
+  },
+
+  preferences: {
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.preferencesGet),
+    setEmbeddedPlayback: (input) =>
+      ipcRenderer.invoke(IPC_CHANNELS.preferencesSetEmbeddedPlayback, input)
   },
 
   imports: {

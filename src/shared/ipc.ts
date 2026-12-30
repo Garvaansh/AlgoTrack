@@ -1,12 +1,20 @@
-import type { CategoryWithProgress, ProgressSummary } from './types/category'
+import type {
+  CategoryDeletePreview,
+  CategoryDeleteResult,
+  CategoryWithProgress,
+  ProgressSummary
+} from './types/category'
 import type {
   ProblemWithRelations,
   ProblemListFilters,
   TutorialSource,
   ProblemStats
 } from './types/problem'
-// ProblemWithRelations is used by the practice API type below.
-import type { CreateCategoryInput, UpdateCategoryInput } from './schemas/category'
+import type {
+  CreateCategoryInput,
+  DeleteCategoryInput,
+  UpdateCategoryInput
+} from './schemas/category'
 import type {
   CreateProblemInput,
   UpdateProblemInput,
@@ -22,9 +30,18 @@ import type {
   YouTubePlaylistResult
 } from './types/youtube'
 import type { PracticeNextPending, PracticeResume } from './types/practice'
-import type { DeletePlaylistLocalDataResult, PlaylistSummary } from './types/playlist'
+import type {
+  DeletePlaylistLocalDataResult,
+  PlaylistDetail,
+  PlaylistEntryView,
+  PlaylistSummary
+} from './types/playlist'
 import type { ImportPreview, ImportResult } from './types/import'
-import type { RemovePlaylistFromCategoryInput } from './schemas/playlist'
+import type { AppPreferences, SetEmbeddedPlaybackInput } from './types/preferences'
+import type {
+  SetPlaylistEntryWatchedInput,
+  RemovePlaylistFromCategoryInput
+} from './schemas/playlist'
 import type { PrepareImportInput, PrepareResyncInput, ConfirmImportInput } from './schemas/import'
 import type { GetNextPendingInput, RecordAttemptInput } from './schemas/practice'
 
@@ -38,6 +55,7 @@ export const IPC_CHANNELS = {
   categoriesGet: 'categories:get',
   categoriesCreate: 'categories:create',
   categoriesUpdate: 'categories:update',
+  categoriesDeletePreview: 'categories:delete-preview',
   categoriesDelete: 'categories:delete',
 
   problemsList: 'problems:list',
@@ -58,9 +76,14 @@ export const IPC_CHANNELS = {
 
   playlistsList: 'playlists:list',
   playlistsGet: 'playlists:get',
+  playlistsGetDetail: 'playlists:get-detail',
   playlistsListForCategory: 'playlists:list-for-category',
   playlistsRemoveFromCategory: 'playlists:remove-from-category',
   playlistsDeleteLocalData: 'playlists:delete-local-data',
+  playlistsSetEntryWatched: 'playlists:set-entry-watched',
+
+  preferencesGet: 'preferences:get',
+  preferencesSetEmbeddedPlayback: 'preferences:set-embedded-playback',
 
   importsPrepare: 'imports:prepare',
   importsConfirm: 'imports:confirm',
@@ -126,7 +149,8 @@ export interface AlgoTrackApi {
     get: (id: string) => Promise<IpcResult<CategoryWithProgress>>
     create: (input: CreateCategoryInput) => Promise<IpcResult<CategoryWithProgress>>
     update: (input: UpdateCategoryInput) => Promise<IpcResult<CategoryWithProgress>>
-    delete: (id: string) => Promise<IpcResult<null>>
+    deletePreview: (id: string) => Promise<IpcResult<CategoryDeletePreview>>
+    delete: (input: DeleteCategoryInput) => Promise<IpcResult<CategoryDeleteResult>>
   }
   problems: {
     list: (filters?: ProblemListFilters) => Promise<IpcResult<ProblemWithRelations[]>>
@@ -160,9 +184,15 @@ export interface AlgoTrackApi {
   playlists: {
     list: () => Promise<IpcResult<PlaylistSummary[]>>
     get: (id: string) => Promise<IpcResult<PlaylistSummary>>
+    getDetail: (id: string) => Promise<IpcResult<PlaylistDetail>>
     listForCategory: (categoryId: string) => Promise<IpcResult<PlaylistSummary[]>>
     removeFromCategory: (input: RemovePlaylistFromCategoryInput) => Promise<IpcResult<null>>
     deleteLocalData: (id: string) => Promise<IpcResult<DeletePlaylistLocalDataResult>>
+    setEntryWatched: (input: SetPlaylistEntryWatchedInput) => Promise<IpcResult<PlaylistEntryView>>
+  }
+  preferences: {
+    get: () => Promise<IpcResult<AppPreferences>>
+    setEmbeddedPlayback: (input: SetEmbeddedPlaybackInput) => Promise<IpcResult<AppPreferences>>
   }
   imports: {
     prepare: (input: PrepareImportInput) => Promise<IpcResult<ImportPreview>>
@@ -172,4 +202,4 @@ export interface AlgoTrackApi {
   }
 }
 
-export type { ProgressSummary }
+export type { ProgressSummary, PlaylistDetail, AppPreferences }

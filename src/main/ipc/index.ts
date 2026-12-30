@@ -11,6 +11,7 @@ import { registerYouTubeIpc } from './youtube'
 import { registerPlaylistIpc } from './playlists'
 import { registerImportIpc } from './imports'
 import { registerPracticeIpc } from './practice'
+import { registerPreferencesIpc } from './preferences'
 import { registerHandler } from './register'
 
 export function registerIpcHandlers(): void {
@@ -40,4 +41,5 @@ export function registerIpcHandlers(): void {
   registerPlaylistIpc()
   registerImportIpc()
   registerPracticeIpc()
+  registerPreferencesIpc()
 }
