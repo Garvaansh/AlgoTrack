@@ -12,8 +12,11 @@ coverage/
 .env.*
 !.env.example
 
-# Logs
+# Logs and caches
 *.log
+.eslintcache
+*.tmp
+*.pid
 
 # OS files
 .DS_Store
@@ -21,3 +24,4 @@ Thumbs.db
 
 # Editor files
 .idea/
+.vscode/
