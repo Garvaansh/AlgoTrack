@@ -18,11 +18,42 @@ const PLAYLIST_URL = 'https://www.youtube.com/playlist?list=PLExample123'
 describe('playlist and import validation schemas', () => {
   it('accepts a playlist URL or a saved playlist id for preparation, but not both', () => {
     const byUrl = prepareImportInputSchema.parse({ categoryId: ID, playlistUrl: PLAYLIST_URL })
-    expect(byUrl).toEqual({ categoryId: ID, playlistUrl: PLAYLIST_URL, playlistId: undefined })
+    expect(byUrl).toMatchObject({
+      categoryId: ID,
+      playlistUrl: PLAYLIST_URL,
+      savePlaylist: true,
+      importProblems: true
+    })
+    expect(byUrl.playlistId).toBeUndefined()
 
     const byId = prepareImportInputSchema.parse({ categoryId: ID, playlistId: OTHER_ID })
     expect(byId.categoryId).toBe(ID)
     expect(byId.playlistId).toBe(OTHER_ID)
+
+    // Explicit destinations separate playlist tracking from problem import.
+    const playlistOnly = prepareImportInputSchema.parse({
+      playlistUrl: PLAYLIST_URL,
+      savePlaylist: true,
+      importProblems: false
+    })
+    expect(playlistOnly).toMatchObject({
+      savePlaylist: true,
+      importProblems: false
+    })
+    expect(playlistOnly.categoryId).toBeUndefined()
+    const problemsOnly = prepareImportInputSchema.parse({
+      playlistUrl: PLAYLIST_URL,
+      savePlaylist: false,
+      importProblems: true
+    })
+    expect(problemsOnly).toMatchObject({ savePlaylist: false, importProblems: true })
+    expect(() =>
+      prepareImportInputSchema.parse({
+        playlistUrl: PLAYLIST_URL,
+        savePlaylist: false,
+        importProblems: false
+      })
+    ).toThrow(/choose a playlist/i)
 
     expect(() => prepareImportInputSchema.parse({ categoryId: ID })).toThrow()
     expect(() =>
@@ -45,12 +76,9 @@ describe('playlist and import validation schemas', () => {
 
   it('validates resync, playlist lookup, and playlist-category inputs', () => {
     expect(prepareResyncInputSchema.parse({ playlistId: ID, categoryId: OTHER_ID })).toEqual({
-      playlistId: ID,
-      categoryId: OTHER_ID
+      playlistId: ID
     })
-    expect(() =>
-      prepareResyncInputSchema.parse({ playlistId: 'nope', categoryId: OTHER_ID })
-    ).toThrow()
+    expect(() => prepareResyncInputSchema.parse({ playlistId: 'nope' })).toThrow()
     expect(() => removePlaylistFromCategoryInputSchema.parse({ playlistId: ID })).toThrow()
     expect(() => playlistIdSchema.parse('not-a-uuid')).toThrow()
   })

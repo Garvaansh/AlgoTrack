@@ -314,7 +314,7 @@ describe('Playlist and import IPC handlers', () => {
       ],
       [IPC_CHANNELS.importsConfirm, [{ previewId: 'bad', decisions: [] }]],
       [IPC_CHANNELS.importsCancelPreview, ['bad']],
-      [IPC_CHANNELS.importsPrepareResync, [{ playlistId: PLAYLIST_ID }]]
+      [IPC_CHANNELS.importsPrepareResync, [{ playlistId: 'bad' }]]
     ]
     for (const [channel, args] of cases) {
       const result = await invoke(channel, ...args)
@@ -423,7 +423,9 @@ describe('Playlist and import IPC handlers', () => {
     expect(importsService.prepareImport).toHaveBeenCalledWith({
       categoryId: CATEGORY_ID,
       playlistUrl: PLAYLIST_URL,
-      playlistId: undefined
+      playlistId: undefined,
+      savePlaylist: true,
+      importProblems: true
     })
 
     const confirmInput = {
@@ -449,8 +451,7 @@ describe('Playlist and import IPC handlers', () => {
       })
     ).resolves.toEqual({ ok: true, data: preview })
     expect(importsService.preparePlaylistResync).toHaveBeenCalledWith({
-      playlistId: PLAYLIST_ID,
-      categoryId: CATEGORY_ID
+      playlistId: PLAYLIST_ID
     })
   })
 

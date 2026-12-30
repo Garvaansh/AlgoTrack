@@ -11,6 +11,8 @@ const T0 = new Date('2026-12-29T10:00:00.000Z')
 function previewData(): Omit<ImportPreview, 'previewId' | 'expiresAt'> {
   return {
     mode: 'import',
+    savePlaylist: true,
+    importProblems: true,
     categoryId: 'cat-1',
     playlist: {
       id: null,

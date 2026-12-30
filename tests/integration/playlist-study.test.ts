@@ -31,7 +31,6 @@ const BASE_TIME = new Date('2026-12-29T10:00:00.000Z')
 const PLAYLIST_URL = 'https://www.youtube.com/playlist?list=PLStudy123'
 const TWO_SUM_URL = 'https://leetcode.com/problems/two-sum/'
 const WORD_SEARCH_URL = 'https://leetcode.com/problems/word-search/'
-const N_QUEENS_URL = 'https://leetcode.com/problems/n-queens/'
 
 interface FakeVideo {
   videoId: string
@@ -113,11 +112,6 @@ const create = (entryId: string, title: string, problemUrl: string): Record<stri
   action: 'create_problem',
   problem: { title, platform: 'leetcode', problemUrl }
 })
-const use = (entryId: string, problemId: string): Record<string, unknown> => ({
-  entryId,
-  action: 'use_existing',
-  problemId
-})
 const skip = (entryId: string): Record<string, unknown> => ({ entryId, action: 'skip' })
 
 describe.skipIf(!testDbEnabled)('playlist study tracking integration', () => {
@@ -157,7 +151,7 @@ describe.skipIf(!testDbEnabled)('playlist study tracking integration', () => {
     )
     expect(result).toMatchObject({ selectedEntries: 2, skippedEntries: 2 })
 
-    const detail = await playlistsService.getPlaylistDetail(result.playlistId)
+    const detail = await playlistsService.getPlaylistDetail(result.playlistId!)
     expect(detail.hasEntries).toBe(true)
     expect(detail.entries.map((entry) => [entry.position, entry.videoId])).toEqual([
       [0, 'vid00000001'],
@@ -185,14 +179,14 @@ describe.skipIf(!testDbEnabled)('playlist study tracking integration', () => {
 
     const twoSumEntry = detail.entries[0]
     await playlistsService.setPlaylistEntryWatched({ entryId: twoSumEntry.id, watched: true })
-    const afterWatch = await playlistsService.getPlaylistDetail(result.playlistId)
+    const afterWatch = await playlistsService.getPlaylistDetail(result.playlistId!)
     expect(afterWatch.entries[0].isWatched).toBe(true)
     expect(afterWatch.entries[0].isSolved).toBe(false)
     expect(afterWatch.entries[1].isWatched).toBe(true)
 
     // Solving the canonical problem updates every entry for that problem but never watched state.
     await problemsService.setProblemSolved({ id: twoSumEntry.problemId as string, isSolved: true })
-    const afterSolve = await playlistsService.getPlaylistDetail(result.playlistId)
+    const afterSolve = await playlistsService.getPlaylistDetail(result.playlistId!)
     expect(afterSolve.entries[0]).toMatchObject({ isWatched: true, isSolved: true })
     expect(afterSolve.entries[1]).toMatchObject({ isWatched: true, isSolved: null })
     expect(afterSolve.playlist.study).toMatchObject({
@@ -204,12 +198,12 @@ describe.skipIf(!testDbEnabled)('playlist study tracking integration', () => {
 
     // Unmarking watched does not change solved state.
     await playlistsService.setPlaylistEntryWatched({ entryId: twoSumEntry.id, watched: false })
-    const afterUnwatch = await playlistsService.getPlaylistDetail(result.playlistId)
+    const afterUnwatch = await playlistsService.getPlaylistDetail(result.playlistId!)
     expect(afterUnwatch.entries[0]).toMatchObject({ isWatched: false, isSolved: true })
     // Marking another problem solved does not mark its video watched.
     const wordEntry = afterUnwatch.entries[2]
     await problemsService.setProblemSolved({ id: wordEntry.problemId as string, isSolved: true })
-    const finalDetail = await playlistsService.getPlaylistDetail(result.playlistId)
+    const finalDetail = await playlistsService.getPlaylistDetail(result.playlistId!)
     expect(finalDetail.entries[2]).toMatchObject({ isWatched: false, isSolved: true })
   })
 
@@ -233,7 +227,7 @@ describe.skipIf(!testDbEnabled)('playlist study tracking integration', () => {
       ],
       clock.now
     )
-    const before = await playlistsService.getPlaylistDetail(result.playlistId)
+    const before = await playlistsService.getPlaylistDetail(result.playlistId!)
     const watchedEntry = before.entries.find((entry) => entry.videoId === 'vid00000002')
     await playlistsService.setPlaylistEntryWatched({
       entryId: watchedEntry!.id,
@@ -246,29 +240,24 @@ describe.skipIf(!testDbEnabled)('playlist study tracking integration', () => {
       { videoId: 'vid00000004', title: 'New lesson', description: desc('n-queens') }
     ])
     const resyncPreview = await importsService.preparePlaylistResync(
-      prepareResyncInputSchema.parse({ playlistId: result.playlistId, categoryId: category.id }),
+      prepareResyncInputSchema.parse({ playlistId: result.playlistId! }),
       { client: resyncClient, now: clock.now }
     )
+    expect(resyncPreview.importProblems).toBe(false)
     expect(resyncPreview.entries.map((entry) => entry.resolutionStatus)).toEqual([
-      'existing_problem',
-      'explicit_reference'
+      'unresolved',
+      'unresolved'
     ])
-    await confirm(
-      resyncPreview.previewId,
-      [
-        use(resyncPreview.entries[0].entryId, resyncPreview.entries[0].existingProblem!.id),
-        create(resyncPreview.entries[1].entryId, 'N-Queens', N_QUEENS_URL)
-      ],
-      clock.now
-    )
+    await confirm(resyncPreview.previewId, [], clock.now)
 
-    const after = await playlistsService.getPlaylistDetail(result.playlistId)
+    const after = await playlistsService.getPlaylistDetail(result.playlistId!)
     expect(after.entries.map((entry) => [entry.position, entry.videoId, entry.isWatched])).toEqual([
       [0, 'vid00000002', true],
       [1, 'vid00000004', false]
     ])
     expect(after.entries[0].title).toBe('Lesson Two refreshed')
-    expect(after.playlist.study).toMatchObject({ entryCount: 2, watchedCount: 1, problemCount: 2 })
+    // Existing problem links stay; resync never creates new problems or links.
+    expect(after.playlist.study).toMatchObject({ entryCount: 2, watchedCount: 1, problemCount: 1 })
 
     // Removed entries are kept as history, not shown as current members.
     const removedRows = await getPool().query<{
@@ -278,13 +267,13 @@ describe.skipIf(!testDbEnabled)('playlist study tracking integration', () => {
     }>(
       `SELECT youtube_video_id, removed_at, is_watched FROM playlist_entries
        WHERE playlist_id = $1 AND removed_at IS NOT NULL`,
-      [result.playlistId]
+      [result.playlistId!]
     )
     expect(removedRows.rows).toHaveLength(2)
     expect(removedRows.rows.every((row) => row.youtube_video_id === null)).toBe(true)
   })
 
-  it('retention clears expired API fields but keeps local progress, and resync recovers it', async () => {
+  it('retention clears expired API fields but keeps local progress, and resync does not transfer it by position', async () => {
     const category = await categoriesRepo.createCategory(
       createCategoryInputSchema.parse({ name: 'Retention' })
     )
@@ -302,13 +291,13 @@ describe.skipIf(!testDbEnabled)('playlist study tracking integration', () => {
       ],
       clock.now
     )
-    const detail = await playlistsService.getPlaylistDetail(result.playlistId)
+    const detail = await playlistsService.getPlaylistDetail(result.playlistId!)
     await playlistsService.setPlaylistEntryWatched({ entryId: detail.entries[1].id, watched: true })
 
     clock.advanceDays(31)
     await cleanupExpiredYouTubeData({ now: clock.now() })
 
-    const expired = await playlistsService.getPlaylistDetail(result.playlistId)
+    const expired = await playlistsService.getPlaylistDetail(result.playlistId!)
     expect(expired.entries).toHaveLength(2)
     for (const entry of expired.entries) {
       expect(entry.videoId).toBeNull()
@@ -321,22 +310,69 @@ describe.skipIf(!testDbEnabled)('playlist study tracking integration', () => {
 
     clock.advanceDays(1)
     const resyncPreview = await importsService.preparePlaylistResync(
-      prepareResyncInputSchema.parse({ playlistId: result.playlistId, categoryId: category.id }),
+      prepareResyncInputSchema.parse({ playlistId: result.playlistId! }),
       { client: createClient(videos), now: clock.now }
     )
-    expect(
-      resyncPreview.entries.every((entry) => entry.resolutionStatus === 'existing_problem')
-    ).toBe(true)
-    await confirm(
-      resyncPreview.previewId,
-      resyncPreview.entries.map((entry) => use(entry.entryId, entry.existingProblem!.id)),
-      clock.now
-    )
-    const recovered = await playlistsService.getPlaylistDetail(result.playlistId)
+    await confirm(resyncPreview.previewId, [], clock.now)
+    const recovered = await playlistsService.getPlaylistDetail(result.playlistId!)
+    // Expired rows have no valid video id, so their watched state stays on the
+    // historical rows and is not applied to any video by position.
     expect(recovered.entries.map((entry) => [entry.videoId, entry.isWatched])).toEqual([
       ['vid00000001', false],
-      ['vid00000002', true]
+      ['vid00000002', false]
     ])
+    const history = await getPool().query<{ is_watched: boolean; removed_at: Date | null }>(
+      `SELECT is_watched, removed_at FROM playlist_entries
+       WHERE playlist_id = $1 AND removed_at IS NOT NULL`,
+      [result.playlistId!]
+    )
+    expect(history.rows).toHaveLength(2)
+    expect(history.rows.filter((row) => row.is_watched)).toHaveLength(1)
+  })
+
+  it('never transfers watched state to another video when expired metadata is resynced in a new order', async () => {
+    const category = await categoriesRepo.createCategory(
+      createCategoryInputSchema.parse({ name: 'Reorder Retention' })
+    )
+    const clock = clockAt()
+    const initialVideos = [
+      { videoId: 'vid00000001', title: 'Lesson One', description: desc('two-sum') },
+      { videoId: 'vid00000002', title: 'Lesson Two', description: desc('word-search') }
+    ]
+    const preview = await prepare(category.id, createClient(initialVideos), clock.now)
+    const result = await confirm(
+      preview.previewId,
+      [
+        create(preview.entries[0].entryId, 'Two Sum', TWO_SUM_URL),
+        create(preview.entries[1].entryId, 'Word Search', WORD_SEARCH_URL)
+      ],
+      clock.now
+    )
+    const detail = await playlistsService.getPlaylistDetail(result.playlistId!)
+    await playlistsService.setPlaylistEntryWatched({ entryId: detail.entries[1].id, watched: true })
+
+    clock.advanceDays(31)
+    await cleanupExpiredYouTubeData({ now: clock.now() })
+    // Refresh with a different order and an added video.
+    const resyncPreview = await importsService.preparePlaylistResync(
+      prepareResyncInputSchema.parse({ playlistId: result.playlistId! }),
+      {
+        client: createClient([
+          { videoId: 'vid00000003', title: 'New Lesson', description: 'Theory' },
+          { videoId: 'vid00000002', title: 'Lesson Two', description: desc('word-search') },
+          { videoId: 'vid00000001', title: 'Lesson One', description: desc('two-sum') }
+        ]),
+        now: clock.now
+      }
+    )
+    await confirm(resyncPreview.previewId, [], clock.now)
+    const after = await playlistsService.getPlaylistDetail(result.playlistId!)
+    expect(after.entries.map((entry) => [entry.position, entry.videoId, entry.isWatched])).toEqual([
+      [0, 'vid00000003', false],
+      [1, 'vid00000002', false],
+      [2, 'vid00000001', false]
+    ])
+    expect(after.entries.every((entry) => entry.problemId === null)).toBe(true)
   })
 
   it('keeps previously saved playlists without stored membership clearly marked', async () => {

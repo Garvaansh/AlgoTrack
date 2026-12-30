@@ -60,6 +60,8 @@ function makePreview(entries: ImportPreviewEntry[]): ImportPreview {
   return {
     previewId: '00000000-0000-4000-8000-000000000099',
     mode: 'import',
+    savePlaylist: true,
+    importProblems: true,
     categoryId: '00000000-0000-4000-8000-000000000098',
     playlist: {
       id: null,

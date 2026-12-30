@@ -406,6 +406,8 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     expect(result).toEqual({
       playlistId: expect.any(String),
       categoryId: category.id,
+      savedPlaylist: true,
+      savedPlaylistEntries: 3,
       selectedEntries: 3,
       createdProblems: 3,
       reusedProblems: 0,
@@ -437,7 +439,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       )
     ).rows[0]
     expect(playlistRow).toMatchObject({
-      id: result.playlistId,
+      id: result.playlistId!,
       youtube_playlist_id: 'PLExample123',
       youtube_title: 'DSA Playlist',
       playlist_url: PLAYLIST_URL
@@ -464,7 +466,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     expect(associations.map((row) => row.title)).toEqual(['Two Sum', 'Word Search', 'N-Queens'])
     expect(associations.map((row) => row.position)).toEqual([0, 1, 2])
 
-    const sources = await playlistSourceRows(result.playlistId)
+    const sources = await playlistSourceRows(result.playlistId!)
     expect(sources.map((row) => [row.youtube_video_id, row.title, row.position])).toEqual([
       [VID_TWO_SUM, 'Two Sum', 0],
       [VID_WORD_SEARCH, 'Word Search', 1],
@@ -541,10 +543,10 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       [backtracking.id, graphs.id].sort()
     )
     expect(stored.sources).toHaveLength(2)
-    expect(stored.sources.filter((source) => source.playlistId === null)).toHaveLength(1)
-    expect(stored.sources.filter((source) => source.playlistId === result.playlistId)).toHaveLength(
-      1
-    )
+    expect(stored.sources.filter((source) => source.playlistId! === null)).toHaveLength(1)
+    expect(
+      stored.sources.filter((source) => source.playlistId! === result.playlistId!)
+    ).toHaveLength(1)
 
     expect(await categoryProblemRows(backtracking.id)).toEqual(beforeAssociation)
     const graphAssociations = await categoryProblemRows(graphs.id)
@@ -586,7 +588,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       createClient(videos).client,
       clock
     )
-    expect(secondPreview.playlist.id).toBe(firstResult.playlistId)
+    expect(secondPreview.playlist.id).toBe(firstResult.playlistId!)
     expect(secondPreview.entries.map((entry) => entry.resolutionStatus)).toEqual([
       'existing_problem',
       'existing_problem'
@@ -603,7 +605,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     )
 
     expect(secondResult).toMatchObject({
-      playlistId: firstResult.playlistId,
+      playlistId: firstResult.playlistId!,
       selectedEntries: 2,
       createdProblems: 0,
       reusedProblems: 2,
@@ -628,13 +630,13 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     const playlistRow = (
       await getPool().query<{ last_synced_at: Date; metadata_refreshed_at: Date }>(
         'SELECT last_synced_at, metadata_refreshed_at FROM playlists WHERE id = $1',
-        [firstResult.playlistId]
+        [firstResult.playlistId!]
       )
     ).rows[0]
     expect(playlistRow.last_synced_at.toISOString()).toBe(clock.now().toISOString())
     expect(playlistRow.metadata_refreshed_at.toISOString()).toBe(clock.now().toISOString())
 
-    const sources = await playlistSourceRows(firstResult.playlistId)
+    const sources = await playlistSourceRows(firstResult.playlistId!)
     expect(
       sources.every((row) => row.api_refreshed_at.toISOString() === clock.now().toISOString())
     ).toBe(true)
@@ -787,7 +789,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       refreshedTutorialAssociations: 0,
       skippedEntries: 0
     })
-    const sources = await playlistSourceRows(bothSelected.playlistId)
+    const sources = await playlistSourceRows(bothSelected.playlistId!)
     expect(sources).toHaveLength(1)
     expect(sources[0]).toMatchObject({
       youtube_video_id: VID_TWO_SUM,
@@ -830,7 +832,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       newCategoryAssociations: 1,
       reusedProblems: 1
     })
-    const skippedFirstSources = await playlistSourceRows(selected.playlistId)
+    const skippedFirstSources = await playlistSourceRows(selected.playlistId!)
     expect(skippedFirstSources).toHaveLength(1)
     expect(skippedFirstSources[0].position).toBe(2)
   })
@@ -895,7 +897,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     expect(storedTwoSum.categories.map((item) => item.id)).toEqual([category.id])
     expect(storedTwoSum.sources).toHaveLength(1)
     expect(storedTwoSum.sources[0]).toMatchObject({
-      playlistId: result.playlistId,
+      playlistId: result.playlistId!,
       youtubeVideoId: VID_TWO_SUM
     })
 
@@ -1157,7 +1159,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       confirm(secondPreview.previewId, [use(entry.entryId, problemB.id)], clock),
       'CONFLICT'
     )
-    let sources = await playlistSourceRows(firstResult.playlistId)
+    let sources = await playlistSourceRows(firstResult.playlistId!)
     expect(sources).toHaveLength(1)
     expect(sources[0].problem_id).toBe(problemA.id)
 
@@ -1175,7 +1177,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       refreshedTutorialAssociations: 1,
       skippedEntries: 0
     })
-    sources = await playlistSourceRows(firstResult.playlistId)
+    sources = await playlistSourceRows(firstResult.playlistId!)
     expect(sources).toHaveLength(1)
     expect(sources[0].problem_id).toBe(problemA.id)
     expect(await countRows('problems')).toBe(2)
@@ -1463,14 +1465,17 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     ]).client
 
     const resyncPreview = await prepareResync(
-      { playlistId: initialResult.playlistId, categoryId: primary.id },
+      { playlistId: initialResult.playlistId!, categoryId: primary.id },
       resyncClient,
       clock
     )
     expect(resyncPreview.mode).toBe('resync')
+    expect(resyncPreview.savePlaylist).toBe(true)
+    expect(resyncPreview.importProblems).toBe(false)
+    expect(resyncPreview.categoryId).toBeNull()
     expect(resyncPreview.entries.map((entry) => entry.resolutionStatus)).toEqual([
-      'existing_problem',
-      'explicit_reference'
+      'unresolved',
+      'unresolved'
     ])
     expect(resyncPreview.removedSources).toEqual([
       {
@@ -1481,36 +1486,31 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       }
     ])
 
-    const resyncResult = await confirm(
-      resyncPreview.previewId,
-      [
-        use(resyncPreview.entries[0].entryId, wordSearch.id),
-        create(resyncPreview.entries[1].entryId, draft('N-Queens', N_QUEENS_URL))
-      ],
-      clock
-    )
+    // Resync never creates problems or category links and needs no decisions.
+    const resyncResult = await confirm(resyncPreview.previewId, [], clock)
     expect(resyncResult).toMatchObject({
-      playlistId: initialResult.playlistId,
-      categoryId: primary.id,
-      selectedEntries: 2,
-      skippedEntries: 0,
-      createdProblems: 1,
-      reusedProblems: 1,
-      newCategoryAssociations: 1,
+      playlistId: initialResult.playlistId!,
+      categoryId: null,
+      savedPlaylist: true,
+      savedPlaylistEntries: 2,
+      selectedEntries: 0,
+      skippedEntries: 2,
+      createdProblems: 0,
+      reusedProblems: 0,
+      newCategoryAssociations: 0,
       newPlaylistCategoryAssociation: false,
-      newTutorialAssociations: 1,
+      newTutorialAssociations: 0,
       refreshedTutorialAssociations: 1,
       removedTutorialAssociations: 1
     })
 
     expect(await countRows('playlists')).toBe(1)
-    expect(await countRows('problems')).toBe(3)
+    expect(await countRows('problems')).toBe(2)
     expect((await categoryProblemRows(primary.id)).map((row) => row.title)).toEqual([
       'Two Sum',
-      'Word Search',
-      'N-Queens'
+      'Word Search'
     ])
-    // New problems are not added automatically to other categories of the playlist.
+    // No problems are added to other categories by resync.
     expect((await categoryProblemRows(secondary.id)).map((row) => row.title)).toEqual([
       'Two Sum',
       'Word Search'
@@ -1528,10 +1528,9 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     expect(storedWordSearch.isSolved).toBe(true)
     expect(storedWordSearch.solvedAt).toBe(solvedWordSearch.solvedAt)
 
-    const sources = await playlistSourceRows(initialResult.playlistId)
+    const sources = await playlistSourceRows(initialResult.playlistId!)
     expect(sources.map((row) => [row.youtube_video_id, row.title, row.position])).toEqual([
-      [VID_WORD_SEARCH, 'Word Search', 0],
-      [VID_N_QUEENS, 'N-Queens', 1]
+      [VID_WORD_SEARCH, 'Word Search', 0]
     ])
     expect(
       sources.every((row) => row.api_refreshed_at.toISOString() === clock.now().toISOString())
@@ -1540,7 +1539,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     const playlistRow = (
       await getPool().query<{ last_synced_at: Date; metadata_refreshed_at: Date }>(
         'SELECT last_synced_at, metadata_refreshed_at FROM playlists WHERE id = $1',
-        [initialResult.playlistId]
+        [initialResult.playlistId!]
       )
     ).rows[0]
     expect(playlistRow.last_synced_at.toISOString()).toBe(clock.now().toISOString())
@@ -1577,7 +1576,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       }
     ]).client
     const preview = await prepareResync(
-      { playlistId: initialResult.playlistId, categoryId: category.id },
+      { playlistId: initialResult.playlistId!, categoryId: category.id },
       unavailableClient,
       clock
     )
@@ -1598,7 +1597,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       newTutorialAssociations: 0,
       removedTutorialAssociations: 0
     })
-    expect(await playlistSourceRows(initialResult.playlistId)).toHaveLength(1)
+    expect(await playlistSourceRows(initialResult.playlistId!)).toHaveLength(1)
     const stored = await problemsService.getProblem(createdProblem.id)
     expect(stored.isSolved).toBe(true)
   })
@@ -1644,7 +1643,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
         last_synced_at: Date
       }>(
         'SELECT youtube_title, metadata_refreshed_at, last_synced_at FROM playlists WHERE id = $1',
-        [result.playlistId]
+        [result.playlistId!]
       )
     ).rows[0]
     expect(playlistRow.youtube_title).toBeNull()
@@ -1662,12 +1661,12 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     expect(stored.solvedAt).toBe(solved.solvedAt)
     expect(stored.categories).toEqual([{ id: category.id, name: 'Retention' }])
     expect(stored.sources).toHaveLength(1)
-    expect(stored.sources[0].playlistId).toBeNull()
+    expect(stored.sources[0].playlistId!).toBeNull()
 
     const list = await playlistsService.listPlaylists()
     expect(list).toHaveLength(1)
     expect(list[0]).toMatchObject({
-      id: result.playlistId,
+      id: result.playlistId!,
       title: null,
       metadataRefreshedAt: null,
       metadataExpiresAt: null,
@@ -1697,12 +1696,12 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     await pool.query("UPDATE playlists SET metadata_refreshed_at = now() - interval '31 days'")
     await pool.query(
       "UPDATE problem_sources SET api_refreshed_at = now() - interval '31 days' WHERE playlist_id = $1",
-      [result.playlistId]
+      [result.playlistId!]
     )
 
     const list = await playlistsService.listPlaylists()
     expect(list[0]).toMatchObject({
-      id: result.playlistId,
+      id: result.playlistId!,
       title: null,
       metadataRefreshedAt: null,
       metadataExpiresAt: null
@@ -1743,14 +1742,14 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
           last_synced_at: Date | null
         }>(
           'SELECT youtube_title, metadata_refreshed_at, last_synced_at FROM playlists WHERE id = $1',
-          [initialResult.playlistId]
+          [initialResult.playlistId!]
         )
       ).rows[0]
 
     clock.set(new Date(base.getTime() + 2 * DAY_MS))
     await expectAppError(
       prepareResync(
-        { playlistId: initialResult.playlistId, categoryId: category.id },
+        { playlistId: initialResult.playlistId!, categoryId: category.id },
         createFailingClient(),
         clock
       ),
@@ -1760,7 +1759,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     expect(row.youtube_title).toBe('DSA Playlist')
     expect(row.metadata_refreshed_at?.toISOString()).toBe(base.toISOString())
     expect(row.last_synced_at?.toISOString()).toBe(base.toISOString())
-    let sources = await playlistSourceRows(initialResult.playlistId)
+    let sources = await playlistSourceRows(initialResult.playlistId!)
     expect(sources[0].api_refreshed_at.toISOString()).toBe(base.toISOString())
 
     const refreshedAt = new Date(base.getTime() + 5 * DAY_MS)
@@ -1770,28 +1769,25 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       { title: 'Refreshed Title' }
     ).client
     const resyncPreview = await prepareResync(
-      { playlistId: initialResult.playlistId, categoryId: category.id },
+      { playlistId: initialResult.playlistId!, categoryId: category.id },
       refreshedClient,
       clock
     )
     expect(resyncPreview.playlist.title).toBe('Refreshed Title')
-    const resyncResult = await confirm(
-      resyncPreview.previewId,
-      [use(resyncPreview.entries[0].entryId, problem.id)],
-      clock
-    )
+    const resyncResult = await confirm(resyncPreview.previewId, [], clock)
     expect(resyncResult).toMatchObject({
+      savedPlaylist: true,
       createdProblems: 0,
-      reusedProblems: 1,
+      reusedProblems: 0,
       newTutorialAssociations: 0,
       refreshedTutorialAssociations: 1,
-      skippedEntries: 0
+      skippedEntries: 1
     })
     row = await readPlaylist()
     expect(row.youtube_title).toBe('Refreshed Title')
     expect(row.metadata_refreshed_at?.toISOString()).toBe(refreshedAt.toISOString())
     expect(row.last_synced_at?.toISOString()).toBe(refreshedAt.toISOString())
-    sources = await playlistSourceRows(initialResult.playlistId)
+    sources = await playlistSourceRows(initialResult.playlistId!)
     expect(sources[0].api_refreshed_at.toISOString()).toBe(refreshedAt.toISOString())
 
     const list = await playlistsService.listPlaylists()
@@ -1803,13 +1799,13 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
 
     // A failed confirmation rolls back the metadata refresh and sync timestamp.
     const failedPreview = await prepareResync(
-      { playlistId: initialResult.playlistId, categoryId: category.id },
+      { playlistId: initialResult.playlistId!, categoryId: category.id },
       refreshedClient,
       clock
     )
     await expectAppError(
       confirm(failedPreview.previewId, [use(failedPreview.entries[0].entryId, MISSING_ID)], clock),
-      'NOT_FOUND'
+      'INVALID_INPUT'
     )
     row = await readPlaylist()
     expect(row.youtube_title).toBe('Refreshed Title')
@@ -1843,7 +1839,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     )
     expect(await countRows('problem_sources')).toBe(2)
 
-    const deleted = await playlistsService.deletePlaylistLocalData(result.playlistId)
+    const deleted = await playlistsService.deletePlaylistLocalData(result.playlistId!)
     expect(deleted).toEqual({ removedTutorialAssociations: 1 })
     expect(await countRows('playlists')).toBe(0)
     expect(await countRows('category_playlists')).toBe(0)
@@ -1856,8 +1852,8 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     expect(stored.solvedAt).toBe(solved.solvedAt)
     expect(stored.categories.map((item) => item.id)).toEqual([category.id])
     expect(stored.sources).toHaveLength(1)
-    expect(stored.sources[0].playlistId).toBeNull()
-    await expectAppError(playlistsService.deletePlaylistLocalData(result.playlistId), 'NOT_FOUND')
+    expect(stored.sources[0].playlistId!).toBeNull()
+    await expectAppError(playlistsService.deletePlaylistLocalData(result.playlistId!), 'NOT_FOUND')
   })
 
   it('removes one category-playlist association without deleting the playlist, problems, or sources', async () => {
@@ -1889,18 +1885,18 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       clock
     )
 
-    const summary = await playlistsService.getPlaylist(first.playlistId)
+    const summary = await playlistsService.getPlaylist(first.playlistId!)
     expect(summary.categoryIds.sort()).toEqual([categoryA.id, categoryB.id].sort())
     expect(
       (await playlistsService.listCategoryPlaylists(categoryA.id)).map((item) => item.id)
-    ).toEqual([first.playlistId])
+    ).toEqual([first.playlistId!])
     expect(
       (await playlistsService.listCategoryPlaylists(categoryB.id)).map((item) => item.id)
-    ).toEqual([first.playlistId])
+    ).toEqual([first.playlistId!])
 
     await playlistsService.removePlaylistFromCategory(
       removePlaylistFromCategoryInputSchema.parse({
-        playlistId: first.playlistId,
+        playlistId: first.playlistId!,
         categoryId: categoryA.id
       })
     )
@@ -1910,7 +1906,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     expect(await countRows('category_problems')).toBe(2)
     expect(await countRows('problems')).toBe(1)
     expect(await countRows('problem_sources')).toBe(1)
-    expect((await playlistsService.getPlaylist(first.playlistId)).categoryIds).toEqual([
+    expect((await playlistsService.getPlaylist(first.playlistId!)).categoryIds).toEqual([
       categoryB.id
     ])
     expect((await listProblems({ categoryId: categoryA.id })).map((item) => item.id)).toEqual([
@@ -1919,7 +1915,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
 
     await expectAppError(
       playlistsService.removePlaylistFromCategory({
-        playlistId: first.playlistId,
+        playlistId: first.playlistId!,
         categoryId: categoryA.id
       }),
       'NOT_FOUND'
@@ -1933,7 +1929,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     )
     await expectAppError(
       playlistsService.removePlaylistFromCategory({
-        playlistId: first.playlistId,
+        playlistId: first.playlistId!,
         categoryId: MISSING_ID
       }),
       'NOT_FOUND'
@@ -2040,7 +2036,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     })
     expect(await countRows('problems')).toBe(1)
     expect(await countRows('problem_sources')).toBe(2)
-    const sources = await playlistSourceRows(result.playlistId)
+    const sources = await playlistSourceRows(result.playlistId!)
     expect(sources.map((row) => row.youtube_video_id)).toEqual([VID_TWO_SUM, VID_N_QUEENS])
     expect(new Set(sources.map((row) => row.problem_id)).size).toBe(1)
     expect(sources.map((row) => row.position)).toEqual([0, 1])
