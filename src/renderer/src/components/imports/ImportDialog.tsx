@@ -5,12 +5,18 @@ import { Dialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select } from '@/components/ui/input'
 import { Notice } from '@/components/ui/primitives'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { ImportReview } from './ImportReview'
 import {
+  applyNewDrafts,
+  applyReadyEntries,
   applyReliableMatches,
   buildConfirmDecisions,
   remapDecisions,
+  skipAllAvailable,
   skipUndecided,
+  skipUnresolved,
+  summarizeDecisions,
   type DecisionsMap,
   type EntryDecisionState
 } from '@/lib/import-review'
@@ -31,7 +37,9 @@ function pickInitialCategory(
   const candidates: Array<string | null | undefined> = [
     initial.categoryId,
     playlistCategories.length === 1 ? playlistCategories[0] : null,
-    initial.mode === 'resync' && selectedCategoryId && playlistCategories.includes(selectedCategoryId)
+    initial.mode === 'resync' &&
+    selectedCategoryId &&
+    playlistCategories.includes(selectedCategoryId)
       ? selectedCategoryId
       : null,
     initial.mode === 'import' ? selectedCategoryId : null,
@@ -43,7 +51,11 @@ function pickInitialCategory(
   return ''
 }
 
-export function ImportDialog({ initial }: { initial: ImportDialogState }): React.JSX.Element | null {
+export function ImportDialog({
+  initial
+}: {
+  initial: ImportDialogState
+}): React.JSX.Element | null {
   const categories = useAppStore((state) => state.categories)
   const selectedCategoryId = useAppStore((state) => state.selectedCategoryId)
   const youtubeConfigured = useAppStore((state) => state.youtubeConfigured)
@@ -77,6 +89,7 @@ export function ImportDialog({ initial }: { initial: ImportDialogState }): React
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [refreshing, setRefreshing] = useState(false)
   const [result, setResult] = useState<ImportResult | null>(null)
+  const [discardOpen, setDiscardOpen] = useState(false)
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -97,9 +110,13 @@ export function ImportDialog({ initial }: { initial: ImportDialogState }): React
     return categories.find((category) => category.id === id)?.name ?? 'Selected category'
   }, [categories, preview, result, categoryId])
 
-  const expired = preview
-    ? previewExpired || nowMs >= new Date(preview.expiresAt).getTime()
-    : false
+  const expired = preview ? previewExpired || nowMs >= new Date(preview.expiresAt).getTime() : false
+
+  const hasReviewDecisions = useMemo(() => {
+    if (!preview || step !== 'review') return false
+    const summary = summarizeDecisions(preview, decisions)
+    return summary.selectedEntries > 0 || summary.explicitlySkippedEntries > 0
+  }, [preview, decisions, step])
 
   if (!savedPlaylist && isResync) {
     return (
@@ -111,8 +128,20 @@ export function ImportDialog({ initial }: { initial: ImportDialogState }): React
     )
   }
 
+  const discardAndClose = (): void => {
+    if (preview && step === 'review') {
+      void window.api.imports.cancelPreview(preview.previewId).catch(() => undefined)
+    }
+    setDiscardOpen(false)
+    closeImportDialog()
+  }
+
   const handleClose = (): void => {
     if (preparing || confirming || refreshing) return
+    if (hasReviewDecisions) {
+      setDiscardOpen(true)
+      return
+    }
     if (preview && step === 'review') {
       void window.api.imports.cancelPreview(preview.previewId).catch(() => undefined)
     }
@@ -156,7 +185,8 @@ export function ImportDialog({ initial }: { initial: ImportDialogState }): React
             playlistUrl: playlistUrl.trim()
           })
       if (!mountedRef.current) {
-        if (response.ok) void window.api.imports.cancelPreview(response.data.previewId).catch(() => undefined)
+        if (response.ok)
+          void window.api.imports.cancelPreview(response.data.previewId).catch(() => undefined)
         return
       }
       if (response.ok) {
@@ -196,7 +226,8 @@ export function ImportDialog({ initial }: { initial: ImportDialogState }): React
             playlistUrl: playlistUrl.trim()
           })
       if (!mountedRef.current) {
-        if (response.ok) void window.api.imports.cancelPreview(response.data.previewId).catch(() => undefined)
+        if (response.ok)
+          void window.api.imports.cancelPreview(response.data.previewId).catch(() => undefined)
         return
       }
       if (response.ok) {
@@ -257,7 +288,7 @@ export function ImportDialog({ initial }: { initial: ImportDialogState }): React
   const handleConfirm = async (): Promise<void> => {
     if (!preview || confirming || refreshing) return
     if (expired) {
-      setConfirmError('This import preview expired. Prepare a fresh preview first.')
+      setConfirmError('This preview expired. Refresh the preview first.')
       return
     }
     setConfirmError(null)
@@ -273,10 +304,10 @@ export function ImportDialog({ initial }: { initial: ImportDialogState }): React
         setStep('result')
         addToast(isResync ? 'Playlist resync complete.' : 'Playlist import complete.')
         await refreshCore()
-      } else if (response.error.code === 'IMPORT_PREVIEW_EXPIRED') {
-        setPreviewExpired(true)
-        setConfirmError(response.error.message)
-      } else if (response.error.code === 'IMPORT_PREVIEW_COMPLETED') {
+      } else if (
+        response.error.code === 'IMPORT_PREVIEW_EXPIRED' ||
+        response.error.code === 'IMPORT_PREVIEW_COMPLETED'
+      ) {
         setPreviewExpired(true)
         setConfirmError(response.error.message)
       } else {
@@ -315,133 +346,119 @@ export function ImportDialog({ initial }: { initial: ImportDialogState }): React
   const description =
     step === 'result'
       ? `Target category: ${categoryName}`
-      : step === 'review' && preview
-        ? `Target category: ${categoryName}. Review each entry before you confirm.`
+      : step === 'review'
+        ? `Target category: ${categoryName}`
         : step === 'loading'
-          ? 'Retrieving playlist details, video metadata, and explicit problem links from YouTube.'
+          ? 'Retrieving playlist details and problem links from YouTube.'
           : isResync
             ? 'Refresh a saved playlist for one category. Nothing is saved until you confirm.'
-            : 'Retrieve a public YouTube playlist and choose which problems to add. Nothing is saved until you confirm.'
+            : 'Retrieve a YouTube playlist and review entries. Nothing is saved until you confirm.'
 
   const dialogSize = step === 'review' ? 'preview' : step === 'result' ? 'lg' : 'md'
 
   return (
-    <Dialog
-      title={title}
-      description={description}
-      onClose={step === 'loading' ? undefined : handleClose}
-      size={dialogSize}
-      footer={
-        step === 'setup' ? (
-          <>
-            <Button variant="ghost" onClick={handleClose}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              type="submit"
-              form="import-setup-form"
-              disabled={preparing || youtubeConfigured === false}
-            >
-              <RotateCw className="size-3.5" aria-hidden="true" />
-              {isResync ? 'Prepare resync' : 'Retrieve playlist'}
-            </Button>
-          </>
-        ) : step === 'result' ? (
-          <>
-            <Button variant="secondary" onClick={handleClose}>
-              Close
-            </Button>
-            <Button variant="primary" onClick={goToCategory}>
-              Go to category
-            </Button>
-          </>
-        ) : undefined
-      }
-    >
-      {step === 'setup' && (
-        <form
-          id="import-setup-form"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void prepareFromSetup()
-          }}
-          className="flex flex-col gap-3"
-          noValidate
-        >
-          {youtubeConfigured === false && (
-            <Notice
-              tone="warning"
-              title="YouTube API is not configured"
-              actions={
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    closeImportDialog()
-                    navigate('settings')
-                  }}
-                >
-                  <Settings className="size-3.5" aria-hidden="true" />
-                  Settings
-                </Button>
-              }
-            >
-              <p>
-                Add YOUTUBE_API_KEY to the .env file and restart AlgoTrack. Local problem tracking
-                works without YouTube.
-              </p>
-            </Notice>
-          )}
+    <>
+      <Dialog
+        title={title}
+        description={description}
+        onClose={step === 'loading' ? undefined : handleClose}
+        size={dialogSize}
+        bodyClassName={
+          step === 'review' ? 'flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-2.5' : undefined
+        }
+        footer={
+          step === 'setup' ? (
+            <>
+              <Button variant="ghost" onClick={handleClose}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                type="submit"
+                form="import-setup-form"
+                disabled={preparing || youtubeConfigured === false}
+              >
+                <RotateCw className="size-3.5" aria-hidden="true" />
+                {isResync ? 'Prepare resync' : 'Retrieve playlist'}
+              </Button>
+            </>
+          ) : step === 'result' ? (
+            <>
+              <Button variant="secondary" onClick={handleClose}>
+                Close
+              </Button>
+              <Button variant="primary" onClick={goToCategory}>
+                Go to category
+              </Button>
+            </>
+          ) : undefined
+        }
+      >
+        {step === 'setup' && (
+          <form
+            id="import-setup-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void prepareFromSetup()
+            }}
+            className="flex flex-col gap-3"
+            noValidate
+          >
+            {youtubeConfigured === false && (
+              <Notice
+                tone="warning"
+                title="YouTube API is not configured"
+                actions={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      closeImportDialog()
+                      navigate('settings')
+                    }}
+                  >
+                    <Settings className="size-3.5" aria-hidden="true" />
+                    Settings
+                  </Button>
+                }
+              >
+                <p>Add YOUTUBE_API_KEY to .env and restart AlgoTrack.</p>
+              </Notice>
+            )}
 
-          {setupError && (
-            <Notice tone="error" title="Could not retrieve the playlist">
-              <p>{setupError.message}</p>
-              {setupError.code === 'YOUTUBE_NOT_CONFIGURED' && (
-                <p className="mt-1">Set YOUTUBE_API_KEY in .env, restart AlgoTrack, then try again.</p>
-              )}
-            </Notice>
-          )}
+            {setupError && (
+              <Notice tone="error" title="Could not retrieve the playlist">
+                <p>{setupError.message}</p>
+                {setupError.code === 'YOUTUBE_NOT_CONFIGURED' && (
+                  <p className="mt-1">Set YOUTUBE_API_KEY in .env and restart AlgoTrack.</p>
+                )}
+              </Notice>
+            )}
 
-          {isResync && savedPlaylist ? (
-            <div className="rounded-md border border-border-subtle bg-input px-2.5 py-2 text-xs">
-              <p className="font-medium text-foreground">
-                Saved playlist: {savedPlaylist.title ?? 'YouTube title unavailable'}
-              </p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                YouTube playlist ID:{' '}
-                <span className="font-mono text-[10px]">{savedPlaylist.youtubePlaylistId}</span>
-              </p>
-              <p className="mt-0.5 break-all font-mono text-[10px] text-subtle-foreground">
-                {savedPlaylist.playlistUrl}
-              </p>
-            </div>
-          ) : (
-            <Field
-              label="YouTube playlist URL"
-              htmlFor="import-playlist-url"
-              hint="Paste a public or unlisted playlist, watch, or youtu.be link that includes a list parameter."
-              error={urlError}
-            >
-              <Input
-                id="import-playlist-url"
-                value={playlistUrl}
-                onChange={(event) => setPlaylistUrl(event.target.value)}
-                placeholder="https://www.youtube.com/playlist?list=..."
-                aria-invalid={Boolean(urlError)}
-                className="font-mono text-xs"
-                autoFocus
-              />
-            </Field>
-          )}
+            {isResync && savedPlaylist ? (
+              <div className="rounded-md border border-border-subtle bg-input px-2.5 py-2 text-xs">
+                <p className="font-medium text-foreground">
+                  {savedPlaylist.title ?? 'YouTube title unavailable'}
+                </p>
+                <p className="mt-0.5 truncate font-mono text-[10px] text-subtle-foreground">
+                  {savedPlaylist.playlistUrl}
+                </p>
+              </div>
+            ) : (
+              <Field label="YouTube playlist URL" htmlFor="import-playlist-url" error={urlError}>
+                <Input
+                  id="import-playlist-url"
+                  value={playlistUrl}
+                  onChange={(event) => setPlaylistUrl(event.target.value)}
+                  placeholder="https://www.youtube.com/playlist?list=..."
+                  aria-invalid={Boolean(urlError)}
+                  className="font-mono text-xs"
+                  autoFocus
+                />
+              </Field>
+            )}
 
-          <div className="flex flex-col gap-1.5">
-            <Field
-              label="Target category"
-              htmlFor="import-target-category"
-              error={categoryError}
-              hint="Imported entries are added to this category. Other categories stay unchanged."
-            >
+            <Field label="Target category" htmlFor="import-target-category" error={categoryError}>
               <Select
                 id="import-target-category"
                 value={categoryId}
@@ -460,16 +477,19 @@ export function ImportDialog({ initial }: { initial: ImportDialogState }): React
               </Select>
             </Field>
 
-            <div className="flex flex-col gap-1 rounded-md border border-border-subtle bg-background/30 p-2">
-              <label htmlFor="import-new-category" className="text-[11px] font-medium text-muted-foreground">
-                Need a new category?
+            <div className="flex flex-col gap-1.5 rounded-md border border-border-subtle bg-panel p-2">
+              <label
+                htmlFor="import-new-category"
+                className="text-[11px] font-medium text-muted-foreground"
+              >
+                New category
               </label>
               <div className="flex gap-1.5">
                 <Input
                   id="import-new-category"
                   value={newCategoryName}
                   onChange={(event) => setNewCategoryName(event.target.value)}
-                  placeholder="New category name"
+                  placeholder="Category name"
                   maxLength={100}
                   aria-invalid={Boolean(createCategoryError)}
                   disabled={creatingCategory}
@@ -492,7 +512,7 @@ export function ImportDialog({ initial }: { initial: ImportDialogState }): React
                   ) : (
                     <FolderPlus className="size-3.5" aria-hidden="true" />
                   )}
-                  Create & select
+                  Create
                 </Button>
               </div>
               {createCategoryError && (
@@ -502,58 +522,78 @@ export function ImportDialog({ initial }: { initial: ImportDialogState }): React
                 </p>
               )}
             </div>
+
+            <p className="text-[11px] text-subtle-foreground">
+              Uses the YouTube Data API. Preview data stays in memory for 15 minutes.
+            </p>
+          </form>
+        )}
+
+        {step === 'loading' && (
+          <div className="flex flex-col items-center gap-3 py-10 text-center">
+            <Loader2 className="size-6 animate-spin text-foreground" aria-hidden="true" />
+            <p role="status" className="text-sm font-medium text-foreground">
+              {isResync
+                ? 'Retrieving playlist for resync...'
+                : 'Retrieving playlist from YouTube...'}
+            </p>
+            <p className="max-w-md text-xs text-muted-foreground">
+              Large playlists can take a moment.
+            </p>
           </div>
+        )}
 
-          <p className="text-[11px] text-subtle-foreground">
-            Retrieval uses the YouTube Data API. Extracted problem links are references only, not
-            confirmed matches. Preview data stays in memory for 15 minutes.
+        {step === 'review' && preview && (
+          <ImportReview
+            preview={preview}
+            decisions={decisions}
+            categoryName={categoryName}
+            expired={expired}
+            refreshing={refreshing}
+            confirming={confirming}
+            confirmError={confirmError}
+            onDecision={handleDecision}
+            onBulkReady={() => setDecisions((previous) => applyReadyEntries(preview, previous))}
+            onBulkReliable={() =>
+              setDecisions((previous) => applyReliableMatches(preview, previous))
+            }
+            onBulkNewDrafts={() => setDecisions((previous) => applyNewDrafts(preview, previous))}
+            onBulkSkipUndecided={() => setDecisions((previous) => skipUndecided(preview, previous))}
+            onBulkSkipUnresolved={() =>
+              setDecisions((previous) => skipUnresolved(preview, previous))
+            }
+            onBulkDeselectAll={() =>
+              setDecisions((previous) => skipAllAvailable(preview, previous))
+            }
+            onRefreshPreview={() => void prepareFreshPreview()}
+            onConfirm={() => void handleConfirm()}
+          />
+        )}
+
+        {step === 'result' && result && (
+          <ImportResultView
+            result={result}
+            isResync={isResync}
+            playlistLabel={preview?.playlist.title ?? preview?.playlist.youtubePlaylistId ?? ''}
+            categoryName={categoryName}
+          />
+        )}
+      </Dialog>
+
+      {discardOpen && (
+        <ConfirmDialog
+          title="Discard import review?"
+          confirmLabel="Discard review"
+          tone="danger"
+          onCancel={() => setDiscardOpen(false)}
+          onConfirm={discardAndClose}
+        >
+          <p>
+            Your import decisions have not been saved. Nothing has been written to the database.
           </p>
-        </form>
+        </ConfirmDialog>
       )}
-
-      {step === 'loading' && (
-        <div className="flex flex-col items-center gap-3 py-10 text-center">
-          <Loader2 className="size-6 animate-spin text-foreground" aria-hidden="true" />
-          <p role="status" className="text-sm font-medium text-foreground">
-            {isResync ? 'Retrieving playlist for resync...' : 'Retrieving playlist from YouTube...'}
-          </p>
-          <p className="max-w-md text-xs text-muted-foreground">
-            Fetching playlist details, video metadata, and explicit problem links. Large playlists
-            can take a moment. Keep the application open until retrieval finishes.
-          </p>
-        </div>
-      )}
-
-      {step === 'review' && preview && (
-        <ImportReview
-          preview={preview}
-          decisions={decisions}
-          categoryName={categoryName}
-          expired={expired}
-          refreshing={refreshing}
-          confirming={confirming}
-          confirmError={confirmError}
-          onDecision={handleDecision}
-          onBulkReliable={() =>
-            setDecisions((previous) => applyReliableMatches(preview, previous))
-          }
-          onBulkSkipUndecided={() =>
-            setDecisions((previous) => skipUndecided(preview, previous))
-          }
-          onRefreshPreview={() => void prepareFreshPreview()}
-          onConfirm={() => void handleConfirm()}
-        />
-      )}
-
-      {step === 'result' && result && (
-        <ImportResultView
-          result={result}
-          isResync={isResync}
-          playlistLabel={preview?.playlist.title ?? preview?.playlist.youtubePlaylistId ?? ''}
-          categoryName={categoryName}
-        />
-      )}
-    </Dialog>
+    </>
   )
 }
 
@@ -569,49 +609,28 @@ function ImportResultView({
   categoryName: string
 }): React.JSX.Element {
   const stats: Array<{ label: string; value: number }> = [
-    { label: 'Selected entries', value: result.selectedEntries },
-    { label: 'Created problems', value: result.createdProblems },
-    { label: 'Reused existing problems', value: result.reusedProblems },
-    { label: 'New category links', value: result.newCategoryAssociations },
-    { label: 'New tutorial links', value: result.newTutorialAssociations },
-    { label: 'Refreshed tutorial links', value: result.refreshedTutorialAssociations },
-    { label: 'Removed tutorial links', value: result.removedTutorialAssociations },
-    { label: 'Skipped entries', value: result.skippedEntries }
+    { label: 'Selected', value: result.selectedEntries },
+    { label: 'Problems created', value: result.createdProblems },
+    { label: 'Existing problems used', value: result.reusedProblems },
+    { label: 'Category links added', value: result.newCategoryAssociations },
+    { label: 'Tutorial links added', value: result.newTutorialAssociations },
+    { label: 'Tutorial links refreshed', value: result.refreshedTutorialAssociations },
+    { label: 'Tutorial links removed', value: result.removedTutorialAssociations },
+    { label: 'Skipped', value: result.skippedEntries }
   ]
 
   return (
     <div className="flex flex-col gap-3">
-      <Notice tone="info">
-        <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-          <CheckCircle2 className="size-3.5" aria-hidden="true" />
-          The database transaction committed. These counts come from the saved result.
-        </p>
-      </Notice>
-      <div className="text-xs text-muted-foreground">
-        <p>
-          Category: <span className="font-medium text-foreground">{categoryName}</span>
-          {playlistLabel && (
-            <>
-              {' '}
-              · Playlist: <span className="font-medium text-foreground">{playlistLabel}</span>
-            </>
-          )}
-        </p>
-        {result.newPlaylistCategoryAssociation && (
-          <p className="mt-0.5">The playlist is now linked to this category.</p>
-        )}
-        {isResync && (
-          <p className="mt-0.5">
-            Removed playlist videos removed only playlist-managed tutorial links. Canonical
-            problems and practice progress remain.
-          </p>
-        )}
-      </div>
+      <p className="flex items-center gap-1.5 text-xs text-foreground">
+        <CheckCircle2 className="size-3.5" aria-hidden="true" />
+        Saved to {categoryName}
+        {playlistLabel ? ` · ${playlistLabel}` : ''}
+      </p>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {stats.map((stat) => (
           <div
             key={stat.label}
-            className="rounded-md border border-border-subtle bg-background/30 px-2.5 py-2"
+            className="rounded-md border border-border-subtle bg-panel px-2.5 py-2"
           >
             <dt className="text-[11px] text-muted-foreground">{stat.label}</dt>
             <dd className="mt-0.5 font-mono text-base font-semibold text-foreground tabular-nums">
@@ -620,12 +639,11 @@ function ImportResultView({
           </div>
         ))}
       </dl>
-      <div className="flex flex-wrap items-center gap-2 text-[11px] text-subtle-foreground">
-        <span>
-          Entries with created problems start as pending. Existing problems keep their solved state
-          and manual tutorial links.
-        </span>
-      </div>
+      {isResync && result.removedTutorialAssociations > 0 && (
+        <p className="text-[11px] text-muted-foreground">
+          Removed links belonged only to the playlist. Problems and progress stay.
+        </p>
+      )}
     </div>
   )
 }

@@ -58,7 +58,7 @@ export function ProblemPicker({
   const results = current?.items ?? EMPTY_RESULTS
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-border-subtle bg-background/35 p-2">
+    <div className="flex flex-col gap-1.5 rounded-md border border-border-subtle bg-input p-2">
       <div className="flex items-center gap-1.5">
         <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <Input
@@ -99,7 +99,10 @@ export function ProblemPicker({
             : 'No local problems yet. Create a new problem instead.'}
         </p>
       ) : (
-        <ul className="flex max-h-44 flex-col gap-0.5 overflow-y-auto" aria-label="Local problem results">
+        <ul
+          className="flex max-h-44 flex-col gap-0.5 overflow-y-auto"
+          aria-label="Local problem results"
+        >
           {results.map((problem) => {
             const selected = problem.id === selectedId
             return (
