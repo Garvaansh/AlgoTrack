@@ -85,6 +85,8 @@ export function Settings(): React.JSX.Element {
   const refreshYouTubeStatus = useAppStore((state) => state.refreshYouTubeStatus)
   const sidebarExpanded = useAppStore((state) => state.sidebarExpanded)
   const setSidebarExpanded = useAppStore((state) => state.setSidebarExpanded)
+  const embeddedPlayback = useAppStore((state) => state.embeddedPlayback)
+  const setEmbeddedPlayback = useAppStore((state) => state.setEmbeddedPlayback)
   const playlists = useAppStore((state) => state.playlists)
   const playlistsLoading = useAppStore((state) => state.playlistsLoading)
   const playlistsError = useAppStore((state) => state.playlistsError)
@@ -311,6 +313,19 @@ export function Settings(): React.JSX.Element {
             Collapsed
           </Button>
         </Row>
+        <Row
+          label="Play YouTube tutorials in AlgoTrack"
+          description="Watch tutorials inside the app instead of opening your browser."
+        >
+          <Button
+            size="sm"
+            variant={embeddedPlayback ? 'primary' : 'secondary'}
+            aria-pressed={embeddedPlayback}
+            onClick={() => void setEmbeddedPlayback(!embeddedPlayback)}
+          >
+            {embeddedPlayback ? 'On' : 'Off'}
+          </Button>
+        </Row>
         <Row label="Keyboard shortcuts">
           <Button size="sm" variant="ghost" onClick={() => setShortcutsOpen(true)}>
             View
@@ -436,9 +451,11 @@ export function Settings(): React.JSX.Element {
           <div className="flex flex-col gap-2.5 text-xs text-muted-foreground">
             <p>
               <span className="font-medium text-foreground">YouTube attribution.</span> YouTube is
-              the source of playlist metadata and video titles shown during import review. Playlist
-              and video links open on YouTube in your browser. AlgoTrack does not embed a player and
-              does not download videos, audio, captions, or thumbnails.
+              the source of playlist metadata and video titles shown during import review. When
+              in-app playback is on, a tutorial opens in an isolated YouTube player that loads only
+              after you choose to play it. Otherwise tutorials open on YouTube in your browser.
+              AlgoTrack does not download videos, audio, captions, or thumbnails, and never changes
+              your YouTube account.
             </p>
             <p>
               <span className="font-medium text-foreground">Temporary and retained data.</span>{' '}

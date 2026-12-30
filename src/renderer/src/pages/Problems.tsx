@@ -21,9 +21,11 @@ import { Input, Select } from '@/components/ui/input'
 import { ActionMenu, type ActionMenuItem } from '@/components/ui/action-menu'
 import { Badge } from '@/components/ui/primitives'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { DeleteCategoryDialog } from '@/components/categories/DeleteCategoryDialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/States'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { formatDifficulty, formatPercent, formatPlatform, pluralize } from '@/lib/format'
+import type { CategoryDeleteResult } from '@shared/types/category'
 import {
   DIFFICULTIES,
   PROBLEM_PLATFORMS,
@@ -52,6 +54,7 @@ export function Problems(): React.JSX.Element {
   const openCategoryDialog = useAppStore((state) => state.openCategoryDialog)
   const openImportDialog = useAppStore((state) => state.openImportDialog)
   const openTutorialsDialog = useAppStore((state) => state.openTutorialsDialog)
+  const openTutorial = useAppStore((state) => state.openTutorial)
   const addToast = useAppStore((state) => state.addToast)
 
   const [problems, setProblems] = useState<ProblemWithRelations[]>([])
@@ -63,8 +66,6 @@ export function Problems(): React.JSX.Element {
   const [actionBusy, setActionBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [deleteCategoryOpen, setDeleteCategoryOpen] = useState(false)
-  const [categoryDeleteBusy, setCategoryDeleteBusy] = useState(false)
-  const [categoryDeleteError, setCategoryDeleteError] = useState<string | null>(null)
 
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [reloadTick, setReloadTick] = useState(0)
@@ -232,25 +233,15 @@ export function Problems(): React.JSX.Element {
     }
   }
 
-  const deleteSelectedCategory = async (): Promise<void> => {
-    if (!selectedCategory || categoryDeleteBusy) return
-    setCategoryDeleteBusy(true)
-    setCategoryDeleteError(null)
-    try {
-      const response = await window.api.categories.delete(selectedCategory.id)
-      if (response.ok) {
-        addToast(`Category "${selectedCategory.name}" deleted. Problems were kept.`)
-        setDeleteCategoryOpen(false)
-        selectCategory(null)
-        await refreshCore()
-      } else {
-        setCategoryDeleteError(response.error.message)
-      }
-    } catch {
-      setCategoryDeleteError('The operation failed. The category was not deleted.')
-    } finally {
-      setCategoryDeleteBusy(false)
-    }
+  const handleCategoryDeleted = async (result: CategoryDeleteResult): Promise<void> => {
+    addToast(
+      result.deletedProblems > 0
+        ? `Category "${result.name}" deleted with ${pluralize(result.deletedProblems, 'problem')}.`
+        : `Category "${result.name}" deleted. Problems were kept.`
+    )
+    setDeleteCategoryOpen(false)
+    if (selectedCategoryId === result.categoryId) selectCategory(null)
+    await refreshCore()
   }
 
   const isFiltered = Boolean(
@@ -271,49 +262,32 @@ export function Problems(): React.JSX.Element {
 
   return (
     <div className="flex flex-col gap-3 p-4">
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="min-w-0 truncate text-[15px] font-semibold">
-              {selectedCategory ? selectedCategory.name : 'All Problems'}
-            </h1>
-            {selectedCategory && (
-              <>
-                <span className="text-xs text-muted-foreground">
-                  {selectedCategory.progress.solved}/{selectedCategory.progress.total} solved ·{' '}
-                  {formatPercent(selectedCategory.progress.completionPercentage)}
-                </span>
-                <Button
-                  size="iconSm"
-                  variant="ghost"
-                  aria-label={`Rename category ${selectedCategory.name}`}
-                  title="Rename category"
-                  onClick={() => openCategoryDialog({ mode: 'edit', category: selectedCategory })}
-                >
-                  <Pencil className="size-3.5" aria-hidden="true" />
-                </Button>
-                <Button
-                  size="iconSm"
-                  variant="ghost"
-                  aria-label={`Delete category ${selectedCategory.name}`}
-                  title="Delete category"
-                  onClick={() => {
-                    setCategoryDeleteError(null)
-                    setDeleteCategoryOpen(true)
-                  }}
-                >
-                  <Trash2 className="size-3.5" aria-hidden="true" />
-                </Button>
-              </>
-            )}
-          </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {selectedCategory
-              ? 'Problems in this category, in saved order.'
-              : 'All problems, most recently updated first.'}
-          </p>
+      {selectedCategory && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">
+            {selectedCategory.progress.solved}/{selectedCategory.progress.total} solved ·{' '}
+            {formatPercent(selectedCategory.progress.completionPercentage)}
+          </span>
+          <Button
+            size="iconSm"
+            variant="ghost"
+            aria-label={`Rename category ${selectedCategory.name}`}
+            title="Rename category"
+            onClick={() => openCategoryDialog({ mode: 'edit', category: selectedCategory })}
+          >
+            <Pencil className="size-3.5" aria-hidden="true" />
+          </Button>
+          <Button
+            size="iconSm"
+            variant="ghost"
+            aria-label={`Delete category ${selectedCategory.name}`}
+            title="Delete category"
+            onClick={() => setDeleteCategoryOpen(true)}
+          >
+            <Trash2 className="size-3.5" aria-hidden="true" />
+          </Button>
         </div>
-      </header>
+      )}
 
       <section
         aria-label="Problem filters"
@@ -485,8 +459,8 @@ export function Problems(): React.JSX.Element {
             <tbody>
               {problems.map((problem) => {
                 const solving = solvingIds.has(problem.id)
-                const tutorialUrl =
-                  problem.sources.find((source) => source.videoUrl)?.videoUrl ?? null
+                const tutorialSource = problem.sources.find((source) => source.videoUrl) ?? null
+                const tutorialUrl = tutorialSource?.videoUrl ?? null
                 const inSelectedCategory =
                   !selectedCategoryId ||
                   problem.categories.some((category) => category.id === selectedCategoryId)
@@ -647,9 +621,18 @@ export function Problems(): React.JSX.Element {
                           <Button
                             size="iconSm"
                             variant="ghost"
-                            aria-label={`Open tutorial link for ${problem.title}`}
-                            title="Open tutorial link"
-                            onClick={() => void openExternal(tutorialUrl)}
+                            aria-label={`Open tutorial for ${problem.title}`}
+                            title="Open tutorial"
+                            onClick={() =>
+                              void openTutorial({
+                                videoUrl: tutorialUrl,
+                                videoId: tutorialSource?.youtubeVideoId,
+                                title: problem.title,
+                                problemId: problem.id,
+                                problemTitle: problem.title,
+                                playlistId: tutorialSource?.playlistId ?? null
+                              })
+                            }
                           >
                             <ListVideo className="size-3.5" aria-hidden="true" />
                           </Button>
@@ -722,31 +705,11 @@ export function Problems(): React.JSX.Element {
       )}
 
       {deleteCategoryOpen && selectedCategory && (
-        <ConfirmDialog
-          title="Delete category"
-          confirmLabel="Delete category"
-          tone="danger"
-          busy={categoryDeleteBusy}
-          error={categoryDeleteError}
-          onCancel={() => {
-            if (categoryDeleteBusy) return
-            setDeleteCategoryOpen(false)
-            setCategoryDeleteError(null)
-          }}
-          onConfirm={() => void deleteSelectedCategory()}
-        >
-          <p>
-            Delete the category{' '}
-            <span className="font-medium text-foreground">
-              &ldquo;{selectedCategory.name}&rdquo;
-            </span>
-            ?
-          </p>
-          <p>
-            The category and its problem links are removed. Problems, progress, manual tutorials,
-            and playlists are kept. Problems stay available in All Problems and other categories.
-          </p>
-        </ConfirmDialog>
+        <DeleteCategoryDialog
+          category={selectedCategory}
+          onClose={() => setDeleteCategoryOpen(false)}
+          onDeleted={(result) => void handleCategoryDeleted(result)}
+        />
       )}
     </div>
   )

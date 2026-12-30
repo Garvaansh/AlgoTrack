@@ -13,7 +13,8 @@ import { useAppStore } from '@/store/app'
 import { Button } from '@/components/ui/button'
 import { ProgressBar } from '@/components/ui/primitives'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/States'
-import { formatDifficulty, formatRelative } from '@/lib/format'
+import { formatDifficulty } from '@/lib/format'
+import { RelativeTime } from '@/components/common/RelativeTime'
 import type { ProblemWithRelations } from '@shared/types/problem'
 import type { PracticeResume } from '@shared/types/practice'
 
@@ -33,6 +34,7 @@ export function Dashboard(): React.JSX.Element {
   const openProblemDialog = useAppStore((state) => state.openProblemDialog)
   const openImportDialog = useAppStore((state) => state.openImportDialog)
   const openCategoryDialog = useAppStore((state) => state.openCategoryDialog)
+  const openTutorial = useAppStore((state) => state.openTutorial)
   const addToast = useAppStore((state) => state.addToast)
 
   const [resume, setResume] = useState<PracticeResume | null>(null)
@@ -119,8 +121,10 @@ export function Dashboard(): React.JSX.Element {
 
   const lastAttempted = resume?.lastAttempted ?? null
   const nextPending = resume?.nextPending ?? null
-  const lastTutorialUrl = lastAttempted?.sources.find((source) => source.videoUrl)?.videoUrl ?? null
-  const nextTutorialUrl = nextPending?.sources.find((source) => source.videoUrl)?.videoUrl ?? null
+  const lastTutorialSource = lastAttempted?.sources.find((source) => source.videoUrl) ?? null
+  const nextTutorialSource = nextPending?.sources.find((source) => source.videoUrl) ?? null
+  const lastTutorialUrl = lastTutorialSource?.videoUrl ?? null
+  const nextTutorialUrl = nextTutorialSource?.videoUrl ?? null
 
   if (error) {
     return (
@@ -234,7 +238,7 @@ export function Dashboard(): React.JSX.Element {
             </h2>
             {lastAttempted && (
               <span className="text-[11px] text-muted-foreground">
-                Last attempt {formatRelative(lastAttempted.lastAttemptedAt)}
+                Last attempt <RelativeTime iso={lastAttempted.lastAttemptedAt} />
               </span>
             )}
           </div>
@@ -322,7 +326,16 @@ export function Dashboard(): React.JSX.Element {
                     variant="ghost"
                     aria-label={`Open tutorial for ${lastAttempted.title}`}
                     title="Open tutorial"
-                    onClick={() => void openExternal(lastTutorialUrl)}
+                    onClick={() =>
+                      void openTutorial({
+                        videoUrl: lastTutorialUrl,
+                        videoId: lastTutorialSource?.youtubeVideoId,
+                        title: lastAttempted.title,
+                        problemId: lastAttempted.id,
+                        problemTitle: lastAttempted.title,
+                        playlistId: lastTutorialSource?.playlistId ?? null
+                      })
+                    }
                   >
                     <ListVideo className="size-3.5" aria-hidden="true" />
                   </Button>
@@ -382,7 +395,16 @@ export function Dashboard(): React.JSX.Element {
                           variant="ghost"
                           aria-label={`Open tutorial for ${nextPending.title}`}
                           title="Open tutorial"
-                          onClick={() => void openExternal(nextTutorialUrl)}
+                          onClick={() =>
+                            void openTutorial({
+                              videoUrl: nextTutorialUrl,
+                              videoId: nextTutorialSource?.youtubeVideoId,
+                              title: nextPending.title,
+                              problemId: nextPending.id,
+                              problemTitle: nextPending.title,
+                              playlistId: nextTutorialSource?.playlistId ?? null
+                            })
+                          }
                         >
                           <ListVideo className="size-3.5" aria-hidden="true" />
                         </Button>
@@ -449,7 +471,16 @@ export function Dashboard(): React.JSX.Element {
                         variant="ghost"
                         aria-label={`Open tutorial for ${nextPending.title}`}
                         title="Open tutorial"
-                        onClick={() => void openExternal(nextTutorialUrl)}
+                        onClick={() =>
+                          void openTutorial({
+                            videoUrl: nextTutorialUrl,
+                            videoId: nextTutorialSource?.youtubeVideoId,
+                            title: nextPending.title,
+                            problemId: nextPending.id,
+                            problemTitle: nextPending.title,
+                            playlistId: nextTutorialSource?.playlistId ?? null
+                          })
+                        }
                       >
                         <ListVideo className="size-3.5" aria-hidden="true" />
                       </Button>
@@ -537,9 +568,10 @@ export function Dashboard(): React.JSX.Element {
                     <span className="min-w-0 truncate text-xs text-foreground">
                       {problem.title}
                     </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {formatRelative(problem.lastAttemptedAt)}
-                    </span>
+                    <RelativeTime
+                      iso={problem.lastAttemptedAt}
+                      className="shrink-0 text-[11px] text-muted-foreground"
+                    />
                   </button>
                 </li>
               ))}
@@ -567,9 +599,10 @@ export function Dashboard(): React.JSX.Element {
                         {problem.title}
                       </span>
                     </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {formatRelative(problem.solvedAt)}
-                    </span>
+                    <RelativeTime
+                      iso={problem.solvedAt}
+                      className="shrink-0 text-[11px] text-muted-foreground"
+                    />
                   </button>
                 </li>
               ))}

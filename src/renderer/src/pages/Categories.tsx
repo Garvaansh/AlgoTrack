@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { FolderPlus, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronRight, FolderPlus, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useAppStore } from '@/store/app'
 import { Button } from '@/components/ui/button'
-import { Badge, ProgressBar } from '@/components/ui/primitives'
-import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { ProgressBar } from '@/components/ui/primitives'
+import { ActionMenu } from '@/components/ui/action-menu'
+import { DeleteCategoryDialog } from '@/components/categories/DeleteCategoryDialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/States'
-import type { CategoryWithProgress } from '@shared/types/category'
+import type { CategoryWithProgress, CategoryDeleteResult } from '@shared/types/category'
+import { pluralize } from '@/lib/format'
 
 export function Categories(): React.JSX.Element {
   const categories = useAppStore((state) => state.categories)
@@ -19,45 +21,21 @@ export function Categories(): React.JSX.Element {
   const addToast = useAppStore((state) => state.addToast)
 
   const [pendingDelete, setPendingDelete] = useState<CategoryWithProgress | null>(null)
-  const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
 
-  const deleteCategory = async (): Promise<void> => {
-    if (!pendingDelete || deleting) return
-    setDeleting(true)
-    setDeleteError(null)
-    try {
-      const response = await window.api.categories.delete(pendingDelete.id)
-      if (response.ok) {
-        addToast(`Category "${pendingDelete.name}" deleted. Problems were kept.`)
-        if (selectedCategoryId === pendingDelete.id) selectCategory(null)
-        setPendingDelete(null)
-        await refreshCore()
-      } else {
-        setDeleteError(response.error.message)
-      }
-    } catch {
-      setDeleteError('The operation failed. The category was not deleted.')
-    } finally {
-      setDeleting(false)
-    }
+  const handleDeleted = async (result: CategoryDeleteResult): Promise<void> => {
+    const deleted = result.deletedProblems
+    addToast(
+      deleted > 0
+        ? `Category "${result.name}" deleted with ${pluralize(deleted, 'problem')}.`
+        : `Category "${result.name}" deleted. Problems were kept.`
+    )
+    if (selectedCategoryId === result.categoryId) selectCategory(null)
+    setPendingDelete(null)
+    await refreshCore()
   }
 
   return (
     <div className="flex flex-col gap-3 p-4">
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h1 className="text-[15px] font-semibold">Categories</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Group problems and track topic progress.
-          </p>
-        </div>
-        <Button variant="primary" onClick={() => openCategoryDialog({ mode: 'create' })}>
-          <Plus className="size-3.5" aria-hidden="true" />
-          New category
-        </Button>
-      </header>
-
       {categoriesError && (
         <ErrorState message={categoriesError} onRetry={() => void refreshCategories()} />
       )}
@@ -68,7 +46,7 @@ export function Categories(): React.JSX.Element {
         <EmptyState
           icon={<Layers className="size-5" aria-hidden="true" />}
           title="No categories yet"
-          description="Create categories such as Arrays, Trees, or Dynamic Programming."
+          description="Create a category such as Arrays, Trees, or Dynamic Programming."
           action={
             <Button variant="primary" onClick={() => openCategoryDialog({ mode: 'create' })}>
               <FolderPlus className="size-3.5" aria-hidden="true" />
@@ -80,66 +58,55 @@ export function Categories(): React.JSX.Element {
         <div className="overflow-hidden rounded-md border border-border-subtle bg-card">
           <ul className="divide-y divide-border-subtle">
             {categories.map((category) => (
-              <li
-                key={category.id}
-                className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => selectCategory(category.id)}
-                      className="min-w-0 cursor-pointer truncate text-left text-[13px] font-medium text-foreground hover:underline"
-                      title={`Open ${category.name}`}
-                    >
-                      {category.name}
-                    </button>
-                    {selectedCategoryId === category.id && <Badge tone="primary">Current</Badge>}
-                  </div>
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <ProgressBar
-                      value={category.progress.completionPercentage}
-                      label={`${category.name} completion`}
-                      size="sm"
-                      className="max-w-xs"
-                    />
-                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
-                      {category.progress.solved}/{category.progress.total} solved ·{' '}
-                      {category.progress.completionPercentage}%
+              <li key={category.id} className="flex items-center gap-2 pr-2">
+                <button
+                  type="button"
+                  onClick={() => selectCategory(category.id)}
+                  aria-label={`Open ${category.name}: ${category.progress.solved} of ${category.progress.total} solved`}
+                  className="group flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-row-hover"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-0 break-words text-[13px] font-medium text-foreground">
+                        {category.name}
+                      </span>
+                      {selectedCategoryId === category.id && (
+                        <span className="text-[10px] text-subtle-foreground">Current</span>
+                      )}
                     </span>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => selectCategory(category.id)}
-                    aria-label={`Open problems in ${category.name}`}
-                  >
-                    Problems
-                  </Button>
-                  <Button
-                    size="iconSm"
-                    variant="ghost"
-                    aria-label={`Rename category ${category.name}`}
-                    title="Rename category"
-                    onClick={() => openCategoryDialog({ mode: 'edit', category })}
-                  >
-                    <Pencil className="size-3.5" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    size="iconSm"
-                    variant="ghost"
-                    aria-label={`Delete category ${category.name}`}
-                    title="Delete category"
-                    onClick={() => {
-                      setDeleteError(null)
-                      setPendingDelete(category)
-                    }}
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
+                    <span className="mt-1.5 flex items-center gap-2">
+                      <ProgressBar
+                        value={category.progress.completionPercentage}
+                        label={`${category.name} completion`}
+                        size="sm"
+                        className="max-w-xs"
+                      />
+                      <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                        {category.progress.solved}/{category.progress.total} solved
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronRight
+                    className="size-4 shrink-0 text-subtle-foreground transition-colors group-hover:text-foreground"
+                    aria-hidden="true"
+                  />
+                </button>
+                <ActionMenu
+                  triggerLabel={`Actions for ${category.name}`}
+                  items={[
+                    {
+                      label: 'Rename category',
+                      icon: <Pencil className="size-3.5" aria-hidden="true" />,
+                      onSelect: () => openCategoryDialog({ mode: 'edit', category })
+                    },
+                    {
+                      label: 'Delete category',
+                      icon: <Trash2 className="size-3.5" aria-hidden="true" />,
+                      danger: true,
+                      onSelect: () => setPendingDelete(category)
+                    }
+                  ]}
+                />
               </li>
             ))}
           </ul>
@@ -147,28 +114,20 @@ export function Categories(): React.JSX.Element {
       )}
 
       {pendingDelete && (
-        <ConfirmDialog
-          title="Delete category"
-          confirmLabel="Delete category"
-          tone="danger"
-          busy={deleting}
-          error={deleteError}
-          onCancel={() => {
-            if (deleting) return
-            setPendingDelete(null)
-            setDeleteError(null)
-          }}
-          onConfirm={() => void deleteCategory()}
-        >
-          <p>
-            Delete the category{' '}
-            <span className="font-medium text-foreground">&ldquo;{pendingDelete.name}&rdquo;</span>?
-          </p>
-          <p>
-            Its category links are removed. Problems, completion progress, manual tutorial links,
-            playlists, and other categories are preserved. This cannot be undone.
-          </p>
-        </ConfirmDialog>
+        <DeleteCategoryDialog
+          category={pendingDelete}
+          onClose={() => setPendingDelete(null)}
+          onDeleted={(result) => void handleDeleted(result)}
+        />
+      )}
+
+      {categories.length > 0 && (
+        <div>
+          <Button size="sm" variant="ghost" onClick={() => openCategoryDialog({ mode: 'create' })}>
+            <Plus className="size-3.5" aria-hidden="true" />
+            New category
+          </Button>
+        </div>
       )}
     </div>
   )
