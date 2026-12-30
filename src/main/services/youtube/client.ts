@@ -179,10 +179,7 @@ function mapApiError(status: number, reasons: string[], context: RequestContext)
     return playlistUnavailable()
   }
   if (status >= 500) {
-    return new AppError(
-      'YOUTUBE_API_ERROR',
-      'YouTube is temporarily unavailable. Try again later.'
-    )
+    return new AppError('YOUTUBE_API_ERROR', 'YouTube is temporarily unavailable. Try again later.')
   }
   if (status === 403) {
     return new AppError('YOUTUBE_API_ERROR', 'YouTube denied access to this request.')
@@ -256,8 +253,7 @@ export function createYouTubeClient(options: YouTubeClientOptions): YouTubeClien
       response = await fetchImpl(url, { method: 'GET', signal: controller.signal })
     } catch (error) {
       const aborted =
-        controller.signal.aborted ||
-        (error as { name?: string } | null)?.name === 'AbortError'
+        controller.signal.aborted || (error as { name?: string } | null)?.name === 'AbortError'
       throw new RetryableRequestError(
         aborted
           ? new AppError('YOUTUBE_NETWORK_ERROR', 'The YouTube request timed out.')

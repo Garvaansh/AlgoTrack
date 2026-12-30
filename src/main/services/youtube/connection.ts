@@ -24,9 +24,11 @@ function readErrorReason(body: unknown): { reasons: string[]; message: string } 
  * User-triggered connectivity check for the YouTube Data API key.
  * Uses one lightweight API call. Never returns or logs the key or request URL.
  */
-export async function testYouTubeConnection(options: {
-  fetchImpl?: typeof fetch
-} = {}): Promise<YouTubeConnectionStatus> {
+export async function testYouTubeConnection(
+  options: {
+    fetchImpl?: typeof fetch
+  } = {}
+): Promise<YouTubeConnectionStatus> {
   const apiKey = getConfig().youtubeApiKey
   if (!apiKey) {
     return {
@@ -67,7 +69,11 @@ export async function testYouTubeConnection(options: {
   const { reasons, message } = readErrorReason(body)
   const lowered = `${reasons.join(' ')} ${message}`.toLowerCase()
 
-  if (response.status === 400 || lowered.includes('keyinvalid') || lowered.includes('api_key_invalid')) {
+  if (
+    response.status === 400 ||
+    lowered.includes('keyinvalid') ||
+    lowered.includes('api_key_invalid')
+  ) {
     return {
       connected: false,
       message: 'YouTube rejected the API key. Check YOUTUBE_API_KEY in .env.'
@@ -88,7 +94,8 @@ export async function testYouTubeConnection(options: {
     }
     return {
       connected: false,
-      message: 'YouTube denied the request. Check the API key restrictions and that YouTube Data API v3 is enabled.'
+      message:
+        'YouTube denied the request. Check the API key restrictions and that YouTube Data API v3 is enabled.'
     }
   }
   if (response.status === 429) {

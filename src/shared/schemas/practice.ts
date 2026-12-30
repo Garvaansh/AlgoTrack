@@ -4,18 +4,12 @@ import { problemIdSchema } from './problem'
 
 export const recordAttemptInputSchema = z.object({
   problemId: problemIdSchema,
-  categoryId: categoryIdSchema
-    .nullish()
-    .transform((value) => value ?? null)
+  categoryId: categoryIdSchema.nullish().transform((value) => value ?? null)
 })
 
 export const getNextPendingInputSchema = z.object({
-  categoryId: categoryIdSchema
-    .nullish()
-    .transform((value) => value ?? undefined),
-  afterProblemId: problemIdSchema
-    .nullish()
-    .transform((value) => value ?? undefined)
+  categoryId: categoryIdSchema.nullish().transform((value) => value ?? undefined),
+  afterProblemId: problemIdSchema.nullish().transform((value) => value ?? undefined)
 })
 
 export type RecordAttemptInput = z.input<typeof recordAttemptInputSchema>

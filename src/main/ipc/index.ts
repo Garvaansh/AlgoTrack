@@ -1,4 +1,4 @@
-import { app, shell } from 'electron'
+import { app, clipboard, shell } from 'electron'
 import { z } from 'zod'
 import { IPC_CHANNELS, type DbConnectionResult } from '../../shared/ipc'
 import { httpUrlSchema } from '../../shared/schemas/problem'
@@ -16,10 +16,8 @@ import { registerHandler } from './register'
 export function registerIpcHandlers(): void {
   registerHandler(IPC_CHANNELS.getAppVersion, z.tuple([]), () => app.getVersion())
 
-  registerHandler<[], DbConnectionResult>(
-    IPC_CHANNELS.testDatabaseConnection,
-    z.tuple([]),
-    () => testConnection()
+  registerHandler<[], DbConnectionResult>(IPC_CHANNELS.testDatabaseConnection, z.tuple([]), () =>
+    testConnection()
   )
 
   registerHandler(IPC_CHANNELS.openExternalUrl, z.tuple([httpUrlSchema]), async ([url]) => {
@@ -27,6 +25,11 @@ export function registerIpcHandlers(): void {
       throw new Error('Unsafe external URL.')
     }
     await shell.openExternal(url)
+    return null
+  })
+
+  registerHandler(IPC_CHANNELS.copyText, z.tuple([z.string().min(1).max(4096)]), ([text]) => {
+    clipboard.writeText(text)
     return null
   })
 

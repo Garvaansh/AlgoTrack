@@ -5,6 +5,7 @@ const api: AlgoTrackApi = {
   getAppVersion: () => ipcRenderer.invoke(IPC_CHANNELS.getAppVersion),
   testDatabaseConnection: () => ipcRenderer.invoke(IPC_CHANNELS.testDatabaseConnection),
   openExternalUrl: (url) => ipcRenderer.invoke(IPC_CHANNELS.openExternalUrl, url),
+  copyText: (text) => ipcRenderer.invoke(IPC_CHANNELS.copyText, text),
 
   categories: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.categoriesList),
@@ -38,16 +39,14 @@ const api: AlgoTrackApi = {
   youtube: {
     getConfigurationStatus: () => ipcRenderer.invoke(IPC_CHANNELS.youtubeConfigurationStatus),
     testConnection: () => ipcRenderer.invoke(IPC_CHANNELS.youtubeTestConnection),
-    parsePlaylistUrl: (input) =>
-      ipcRenderer.invoke(IPC_CHANNELS.youtubeParsePlaylistUrl, input),
+    parsePlaylistUrl: (input) => ipcRenderer.invoke(IPC_CHANNELS.youtubeParsePlaylistUrl, input),
     fetchPlaylist: (input) => ipcRenderer.invoke(IPC_CHANNELS.youtubeFetchPlaylist, input)
   },
 
   practice: {
     recordAttempt: (input) => ipcRenderer.invoke(IPC_CHANNELS.practiceRecordAttempt, input),
     getResume: () => ipcRenderer.invoke(IPC_CHANNELS.practiceGetResume),
-    getNextPending: (input) =>
-      ipcRenderer.invoke(IPC_CHANNELS.practiceGetNextPending, input ?? {})
+    getNextPending: (input) => ipcRenderer.invoke(IPC_CHANNELS.practiceGetNextPending, input ?? {})
   },
 
   playlists: {
@@ -63,8 +62,7 @@ const api: AlgoTrackApi = {
   imports: {
     prepare: (input) => ipcRenderer.invoke(IPC_CHANNELS.importsPrepare, input),
     confirm: (input) => ipcRenderer.invoke(IPC_CHANNELS.importsConfirm, input),
-    cancelPreview: (previewId) =>
-      ipcRenderer.invoke(IPC_CHANNELS.importsCancelPreview, previewId),
+    cancelPreview: (previewId) => ipcRenderer.invoke(IPC_CHANNELS.importsCancelPreview, previewId),
     prepareResync: (input) => ipcRenderer.invoke(IPC_CHANNELS.importsPrepareResync, input)
   }
 }

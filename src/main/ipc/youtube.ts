@@ -10,9 +10,7 @@ export function registerYouTubeIpc(): void {
     youtubeService.getYouTubeConfigurationStatus()
   )
 
-  registerHandler(IPC_CHANNELS.youtubeTestConnection, z.tuple([]), () =>
-    testYouTubeConnection()
-  )
+  registerHandler(IPC_CHANNELS.youtubeTestConnection, z.tuple([]), () => testYouTubeConnection())
 
   registerHandler(
     IPC_CHANNELS.youtubeParsePlaylistUrl,
@@ -20,9 +18,7 @@ export function registerYouTubeIpc(): void {
     ([url]) => youtubeService.parsePlaylistUrl(url)
   )
 
-  registerHandler(
-    IPC_CHANNELS.youtubeFetchPlaylist,
-    z.tuple([youtubePlaylistUrlSchema]),
-    ([url]) => youtubeService.fetchPlaylist(url)
+  registerHandler(IPC_CHANNELS.youtubeFetchPlaylist, z.tuple([youtubePlaylistUrlSchema]), ([url]) =>
+    youtubeService.fetchPlaylist(url)
   )
 }

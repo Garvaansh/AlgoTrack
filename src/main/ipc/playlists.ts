@@ -30,9 +30,7 @@ export function registerPlaylistIpc(): void {
     }
   )
 
-  registerHandler(
-    IPC_CHANNELS.playlistsDeleteLocalData,
-    z.tuple([playlistIdSchema]),
-    ([id]) => playlistsService.deletePlaylistLocalData(id)
+  registerHandler(IPC_CHANNELS.playlistsDeleteLocalData, z.tuple([playlistIdSchema]), ([id]) =>
+    playlistsService.deletePlaylistLocalData(id)
   )
 }

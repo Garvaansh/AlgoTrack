@@ -10,10 +10,8 @@ import * as sourcesService from '../services/problem-sources'
 import { registerHandler } from './register'
 
 export function registerProblemSourceIpc(): void {
-  registerHandler(
-    IPC_CHANNELS.problemSourcesList,
-    z.tuple([problemIdSchema]),
-    ([problemId]) => sourcesService.listProblemSources(problemId)
+  registerHandler(IPC_CHANNELS.problemSourcesList, z.tuple([problemIdSchema]), ([problemId]) =>
+    sourcesService.listProblemSources(problemId)
   )
 
   registerHandler(

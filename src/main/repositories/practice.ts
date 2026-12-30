@@ -16,9 +16,7 @@ export async function touchLastAttempted(
   return result.rows.length > 0
 }
 
-export async function getLastAttemptedProblemId(
-  db: Queryable = getPool()
-): Promise<string | null> {
+export async function getLastAttemptedProblemId(db: Queryable = getPool()): Promise<string | null> {
   const result = await db.query<{ id: string }>(
     `SELECT id FROM problems
      WHERE last_attempted_at IS NOT NULL
@@ -108,9 +106,7 @@ export async function listCategoryPendingProblemIds(
 }
 
 /** Pending problems overall, least recently attempted first. */
-export async function listPendingProblemIdsOverall(
-  db: Queryable = getPool()
-): Promise<string[]> {
+export async function listPendingProblemIdsOverall(db: Queryable = getPool()): Promise<string[]> {
   const result = await db.query<{ id: string }>(
     `SELECT id FROM problems
      WHERE is_solved = false

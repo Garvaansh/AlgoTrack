@@ -6,10 +6,7 @@ import type {
   ProblemStats
 } from './types/problem'
 // ProblemWithRelations is used by the practice API type below.
-import type {
-  CreateCategoryInput,
-  UpdateCategoryInput
-} from './schemas/category'
+import type { CreateCategoryInput, UpdateCategoryInput } from './schemas/category'
 import type {
   CreateProblemInput,
   UpdateProblemInput,
@@ -17,10 +14,7 @@ import type {
   ProblemCategoryInput,
   SetProblemCategoriesInput
 } from './schemas/problem'
-import type {
-  CreateProblemSourceInput,
-  UpdateProblemSourceInput
-} from './schemas/problem-source'
+import type { CreateProblemSourceInput, UpdateProblemSourceInput } from './schemas/problem-source'
 import type {
   ParsedYouTubePlaylistUrl,
   YouTubeConfigStatus,
@@ -28,25 +22,17 @@ import type {
   YouTubePlaylistResult
 } from './types/youtube'
 import type { PracticeNextPending, PracticeResume } from './types/practice'
-import type {
-  DeletePlaylistLocalDataResult,
-  PlaylistSummary
-} from './types/playlist'
+import type { DeletePlaylistLocalDataResult, PlaylistSummary } from './types/playlist'
 import type { ImportPreview, ImportResult } from './types/import'
-import type {
-  RemovePlaylistFromCategoryInput
-} from './schemas/playlist'
-import type {
-  PrepareImportInput,
-  PrepareResyncInput,
-  ConfirmImportInput
-} from './schemas/import'
+import type { RemovePlaylistFromCategoryInput } from './schemas/playlist'
+import type { PrepareImportInput, PrepareResyncInput, ConfirmImportInput } from './schemas/import'
 import type { GetNextPendingInput, RecordAttemptInput } from './schemas/practice'
 
 export const IPC_CHANNELS = {
   getAppVersion: 'app:get-version',
   testDatabaseConnection: 'db:test-connection',
   openExternalUrl: 'app:open-external',
+  copyText: 'app:copy-text',
 
   categoriesList: 'categories:list',
   categoriesGet: 'categories:get',
@@ -134,6 +120,7 @@ export interface AlgoTrackApi {
   getAppVersion: () => Promise<IpcResult<string>>
   testDatabaseConnection: () => Promise<IpcResult<DbConnectionResult>>
   openExternalUrl: (url: string) => Promise<IpcResult<null>>
+  copyText: (text: string) => Promise<IpcResult<null>>
   categories: {
     list: () => Promise<IpcResult<CategoryWithProgress[]>>
     get: (id: string) => Promise<IpcResult<CategoryWithProgress>>

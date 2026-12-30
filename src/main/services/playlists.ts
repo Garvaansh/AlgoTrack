@@ -8,10 +8,7 @@ import {
   isRetainedApiDataExpired,
   YOUTUBE_METADATA_RETENTION_MS
 } from './imports/retention'
-import type {
-  DeletePlaylistLocalDataResult,
-  PlaylistSummary
-} from '../../shared/types/playlist'
+import type { DeletePlaylistLocalDataResult, PlaylistSummary } from '../../shared/types/playlist'
 import type { RemovePlaylistFromCategoryData } from '../../shared/schemas/playlist'
 
 function toPlaylistSummary(record: playlistsRepo.PlaylistRecord, now: Date): PlaylistSummary {

@@ -1,9 +1,6 @@
 import { z } from 'zod'
 import { IPC_CHANNELS } from '../../shared/ipc'
-import {
-  getNextPendingInputSchema,
-  recordAttemptInputSchema
-} from '../../shared/schemas/practice'
+import { getNextPendingInputSchema, recordAttemptInputSchema } from '../../shared/schemas/practice'
 import * as practiceService from '../services/practice'
 import { registerHandler } from './register'
 

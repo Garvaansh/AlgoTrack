@@ -13,26 +13,20 @@ import * as problemsService from '../services/problems'
 import { registerHandler } from './register'
 
 export function registerProblemIpc(): void {
-  registerHandler(
-    IPC_CHANNELS.problemsList,
-    z.tuple([problemListFiltersSchema]),
-    ([filters]) => problemsService.listProblems(filters)
+  registerHandler(IPC_CHANNELS.problemsList, z.tuple([problemListFiltersSchema]), ([filters]) =>
+    problemsService.listProblems(filters)
   )
 
   registerHandler(IPC_CHANNELS.problemsGet, z.tuple([problemIdSchema]), ([id]) =>
     problemsService.getProblem(id)
   )
 
-  registerHandler(
-    IPC_CHANNELS.problemsCreate,
-    z.tuple([createProblemInputSchema]),
-    ([input]) => problemsService.createProblem(input)
+  registerHandler(IPC_CHANNELS.problemsCreate, z.tuple([createProblemInputSchema]), ([input]) =>
+    problemsService.createProblem(input)
   )
 
-  registerHandler(
-    IPC_CHANNELS.problemsUpdate,
-    z.tuple([updateProblemInputSchema]),
-    ([input]) => problemsService.updateProblem(input)
+  registerHandler(IPC_CHANNELS.problemsUpdate, z.tuple([updateProblemInputSchema]), ([input]) =>
+    problemsService.updateProblem(input)
   )
 
   registerHandler(IPC_CHANNELS.problemsDelete, z.tuple([problemIdSchema]), async ([id]) => {
@@ -64,7 +58,5 @@ export function registerProblemIpc(): void {
     ([input]) => problemsService.setProblemCategories(input)
   )
 
-  registerHandler(IPC_CHANNELS.problemsStats, z.tuple([]), () =>
-    problemsService.getProblemStats()
-  )
+  registerHandler(IPC_CHANNELS.problemsStats, z.tuple([]), () => problemsService.getProblemStats())
 }

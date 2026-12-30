@@ -79,9 +79,7 @@ async function loadProblem(
  * Updates last_attempted_at only. It never changes solved state or solved_at.
  * A category context is verified and stored when provided; omitting it clears context.
  */
-export async function recordAttempt(
-  input: RecordAttemptData
-): Promise<ProblemWithRelations> {
+export async function recordAttempt(input: RecordAttemptData): Promise<ProblemWithRelations> {
   return withTransaction(async (client) => {
     if (!(await problemsRepo.problemExists(input.problemId, client))) {
       throw new AppError('NOT_FOUND', 'Problem not found.')
@@ -143,8 +141,7 @@ export async function getNextPending(input: GetNextPendingData): Promise<Practic
     category = await resolveExistingCategory(storedCategoryId)
   }
 
-  const anchorId =
-    input.afterProblemId ?? (await practiceRepo.getLastAttemptedProblemId())
+  const anchorId = input.afterProblemId ?? (await practiceRepo.getLastAttemptedProblemId())
   const next = await findNextPending(category, anchorId)
   const problem = await loadProblem(next.problemId)
   return { category: problem ? category : null, problem }

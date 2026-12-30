@@ -54,10 +54,7 @@ function nullableCreateText(max: number, label: string): z.ZodType<string | null
 }
 
 /** Update-style nullable field: omitted stays omitted, null or empty clears it. */
-function nullableUpdateText(
-  max: number,
-  label: string
-): z.ZodType<string | null | undefined> {
+function nullableUpdateText(max: number, label: string): z.ZodType<string | null | undefined> {
   return optionalText(max, label)
     .nullish()
     .transform((value) => (value === undefined ? undefined : emptyToNull(value)))
@@ -112,9 +109,7 @@ export const createProblemInputSchema = z.object({
   problemUrl: nullableCreateUrl(),
   difficulty: createDifficultySchema(),
   tutorialUrl: nullableCreateUrl(),
-  categoryIds: categoryIdListSchema
-    .nullish()
-    .transform((value) => value ?? []),
+  categoryIds: categoryIdListSchema.nullish().transform((value) => value ?? []),
   isSolved: z
     .boolean({ error: 'isSolved must be true or false.' })
     .nullish()
@@ -161,15 +156,9 @@ export const problemListFiltersSchema = z.object({
     .boolean({ error: 'uncategorized must be true or false.' })
     .nullish()
     .transform((value) => value ?? undefined),
-  platform: problemPlatformSchema
-    .nullish()
-    .transform((value) => value ?? undefined),
-  difficulty: difficultyFilterSchema
-    .nullish()
-    .transform((value) => value ?? undefined),
-  status: problemStatusFilterSchema
-    .nullish()
-    .transform((value) => value ?? undefined)
+  platform: problemPlatformSchema.nullish().transform((value) => value ?? undefined),
+  difficulty: difficultyFilterSchema.nullish().transform((value) => value ?? undefined),
+  status: problemStatusFilterSchema.nullish().transform((value) => value ?? undefined)
 })
 
 export const problemIdArgsSchema = z.tuple([problemIdSchema])

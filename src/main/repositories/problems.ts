@@ -201,9 +201,7 @@ export async function listProblems(
     conditions.push(`p.title ILIKE ${placeholder} ESCAPE '!'`)
   }
   if (filters.uncategorized) {
-    conditions.push(
-      'NOT EXISTS (SELECT 1 FROM category_problems ucp WHERE ucp.problem_id = p.id)'
-    )
+    conditions.push('NOT EXISTS (SELECT 1 FROM category_problems ucp WHERE ucp.problem_id = p.id)')
   }
   if (filters.platform) {
     conditions.push(`p.platform = ${addParam(filters.platform)}`)
@@ -297,10 +295,9 @@ export async function updateProblemRow(
 }
 
 export async function deleteProblemRow(id: string, db: Queryable = getPool()): Promise<boolean> {
-  const result = await db.query<{ id: string }>(
-    'DELETE FROM problems WHERE id = $1 RETURNING id',
-    [id]
-  )
+  const result = await db.query<{ id: string }>('DELETE FROM problems WHERE id = $1 RETURNING id', [
+    id
+  ])
   return result.rows.length > 0
 }
 

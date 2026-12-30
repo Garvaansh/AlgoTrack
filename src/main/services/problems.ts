@@ -3,11 +3,7 @@ import { AppError, pgErrorCode } from '../errors'
 import * as categoriesRepo from '../repositories/categories'
 import * as problemsRepo from '../repositories/problems'
 import * as sourcesRepo from '../repositories/problem-sources'
-import {
-  normalizeProblemUrl,
-  normalizeTitle,
-  normalizeTutorialUrl
-} from '../utils/normalization'
+import { normalizeProblemUrl, normalizeTitle, normalizeTutorialUrl } from '../utils/normalization'
 import { toProgressSummary } from '../../shared/types/category'
 import type {
   ConflictField,

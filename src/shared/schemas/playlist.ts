@@ -8,9 +8,5 @@ export const removePlaylistFromCategoryInputSchema = z.object({
   categoryId: categoryIdSchema
 })
 
-export type RemovePlaylistFromCategoryInput = z.input<
-  typeof removePlaylistFromCategoryInputSchema
->
-export type RemovePlaylistFromCategoryData = z.output<
-  typeof removePlaylistFromCategoryInputSchema
->
+export type RemovePlaylistFromCategoryInput = z.input<typeof removePlaylistFromCategoryInputSchema>
+export type RemovePlaylistFromCategoryData = z.output<typeof removePlaylistFromCategoryInputSchema>

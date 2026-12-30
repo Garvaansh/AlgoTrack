@@ -66,8 +66,7 @@ export async function testConnection(): Promise<{ connected: boolean; message: s
     try {
       const result = await client.query<{ version: string }>('SELECT version() AS version')
       const version =
-        result.rows[0]?.version?.split(' ').slice(0, 2).join(' ').replace(/,$/, '') ??
-        'PostgreSQL'
+        result.rows[0]?.version?.split(' ').slice(0, 2).join(' ').replace(/,$/, '') ?? 'PostgreSQL'
       return { connected: true, message: `Connected to ${version}` }
     } finally {
       client.release()
