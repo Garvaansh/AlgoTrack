@@ -26,12 +26,7 @@ export type PreviewLookup<TContext> =
   | { status: 'confirming' }
   | { status: 'missing' }
 
-export type PreviewCancelResult =
-  | 'cancelled'
-  | 'expired'
-  | 'completed'
-  | 'confirming'
-  | 'missing'
+export type PreviewCancelResult = 'cancelled' | 'expired' | 'completed' | 'confirming' | 'missing'
 
 /**
  * Small bounded in-memory preview store. Preview data is never written to disk or

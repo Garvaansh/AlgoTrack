@@ -109,7 +109,8 @@ async function createPreviewFromRetrieval(args: PreviewBuildArgs): Promise<Impor
   const liveSourceRows = existingSourceRows.filter(
     (row) => !isRetainedApiDataExpired(row.api_refreshed_at, now)
   )
-  const removedSources = mode === 'resync' ? computeRemovedSources(liveSourceRows, retrieval.items) : []
+  const removedSources =
+    mode === 'resync' ? computeRemovedSources(liveSourceRows, retrieval.items) : []
 
   const contextEntries: PreviewContextEntry[] = []
   const draftEntries: Array<{
@@ -120,21 +121,27 @@ async function createPreviewFromRetrieval(args: PreviewBuildArgs): Promise<Impor
 
   for (const entry of retrieval.items) {
     const entryId = randomUUID()
-    const match = await matchPlaylistEntry(
-      entry,
-      existingPlaylist?.id ?? null,
-      db,
-      now
-    )
+    const match = await matchPlaylistEntry(entry, existingPlaylist?.id ?? null, db, now)
     contextEntries.push({ entryId, source: entry })
     draftEntries.push({ entry, entryId, match })
+  }
+
+  // Distinct video ids that reference the same canonical problem URL within this preview.
+  const linkVideoIds = new Map<string, string[]>()
+  for (const { entry } of draftEntries) {
+    if (entry.availability === 'unavailable' || !entry.videoId) continue
+    for (const link of entry.explicitProblemLinks) {
+      const list = linkVideoIds.get(link.canonicalUrl) ?? []
+      if (!list.includes(entry.videoId)) list.push(entry.videoId)
+      linkVideoIds.set(link.canonicalUrl, list)
+    }
   }
 
   const problemIds = [
     ...new Set(
       draftEntries.flatMap(({ match }) =>
-        [match.existingProblemId, ...match.referencedProblemIds].filter(
-          (id): id is string => Boolean(id)
+        [match.existingProblemId, ...match.referencedProblemIds].filter((id): id is string =>
+          Boolean(id)
         )
       )
     )
@@ -146,9 +153,7 @@ async function createPreviewFromRetrieval(args: PreviewBuildArgs): Promise<Impor
     let resolutionStatus = match.status
     let existingProblem: ExistingProblemSummary | undefined
     if (resolutionStatus === 'existing_problem') {
-      const problem = match.existingProblemId
-        ? problemMap.get(match.existingProblemId)
-        : undefined
+      const problem = match.existingProblemId ? problemMap.get(match.existingProblemId) : undefined
       if (problem) {
         existingProblem = toExistingProblemSummary(problem)
       } else {
@@ -176,6 +181,13 @@ async function createPreviewFromRetrieval(args: PreviewBuildArgs): Promise<Impor
           }
         : undefined
 
+    const sharedReferences = entry.explicitProblemLinks
+      .map((link) => ({
+        canonicalUrl: link.canonicalUrl,
+        videoIds: linkVideoIds.get(link.canonicalUrl) ?? []
+      }))
+      .filter((reference) => reference.videoIds.length > 1)
+
     return {
       entryId,
       playlistItemId: entry.playlistItemId,
@@ -187,6 +199,7 @@ async function createPreviewFromRetrieval(args: PreviewBuildArgs): Promise<Impor
       unavailableReason: entry.unavailableReason,
       resolutionStatus,
       explicitProblemLinks: entry.explicitProblemLinks,
+      ...(sharedReferences.length > 0 ? { sharedReferences } : {}),
       ...(existingProblem ? { existingProblem } : {}),
       ...(conflictDetails ? { conflictDetails } : {})
     }
@@ -322,7 +335,10 @@ export async function cancelImportPreview(
     case 'completed':
       throw new AppError('IMPORT_PREVIEW_COMPLETED', 'This import preview was already confirmed.')
     case 'confirming':
-      throw new AppError('CONFLICT', 'This import preview is being confirmed and cannot be cancelled.')
+      throw new AppError(
+        'CONFLICT',
+        'This import preview is being confirmed and cannot be cancelled.'
+      )
     default:
       throw new AppError('NOT_FOUND', 'Import preview not found.')
   }

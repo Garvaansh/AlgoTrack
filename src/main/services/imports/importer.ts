@@ -4,11 +4,7 @@ import * as categoriesRepo from '../../repositories/categories'
 import * as playlistsRepo from '../../repositories/playlists'
 import * as problemsRepo from '../../repositories/problems'
 import * as sourcesRepo from '../../repositories/problem-sources'
-import {
-  buildConflictError,
-  findProblemConflicts,
-  resolveProblemIdentity
-} from '../problems'
+import { buildConflictError, findProblemConflicts, resolveProblemIdentity } from '../problems'
 import { cleanupExpiredYouTubeData } from './retention'
 import { getImportPreviewStore, type PreviewContext } from './preview'
 import { toProblemConflictRef } from './matcher'
@@ -40,7 +36,10 @@ export async function confirmImport(
   const lookup = store.lookup(input.previewId, nowFn())
 
   if (lookup.status === 'expired') {
-    throw new AppError('IMPORT_PREVIEW_EXPIRED', 'The import preview has expired. Prepare the import again.')
+    throw new AppError(
+      'IMPORT_PREVIEW_EXPIRED',
+      'The import preview has expired. Prepare the import again.'
+    )
   }
   if (lookup.status === 'completed') {
     throw new AppError('IMPORT_PREVIEW_COMPLETED', 'This import preview was already confirmed.')
@@ -101,6 +100,9 @@ export async function confirmImport(
       const contextEntries = new Map(context.entries.map((item) => [item.entryId, item.source]))
       const createdProblemIds = new Set<string>()
       const reusedProblemIds = new Set<string>()
+      // Problems created earlier in this same transaction, keyed by canonical identity.
+      // Distinct videos that intentionally resolve to one new problem share this record.
+      const createdProblemsByIdentity = new Map<string, string>()
       const createdSourceIds = new Set<string>()
       const refreshedSourceIds = new Set<string>()
       const processedVideoIds = new Set<string>()
@@ -134,29 +136,44 @@ export async function confirmImport(
             platformProblemId: decision.problem.platformProblemId,
             problemUrl: decision.problem.problemUrl
           })
-          const conflicts = await findProblemConflicts(client, {
-            problemUrl: identity.problemUrl,
-            platform: identity.platform,
-            platformProblemId: identity.platformProblemId
-          })
-          if (conflicts.fields.length > 0) throw buildConflictError(conflicts)
+          const identityKeys = [
+            identity.problemUrl ? `url:${identity.problemUrl}` : null,
+            identity.platformProblemId
+              ? `id:${identity.platform}:${identity.platformProblemId}`
+              : null
+          ].filter((key): key is string => key !== null)
+          const groupedProblemId = identityKeys
+            .map((key) => createdProblemsByIdentity.get(key))
+            .find((id): id is string => Boolean(id))
 
-          const row = await problemsRepo.createProblemRow(
-            {
-              title: identity.title,
-              normalizedTitle: identity.normalizedTitle,
-              platform: identity.platform,
-              platformProblemId: identity.platformProblemId,
-              slug: identity.slug,
+          if (groupedProblemId) {
+            problemId = groupedProblemId
+          } else {
+            const conflicts = await findProblemConflicts(client, {
               problemUrl: identity.problemUrl,
-              difficulty: decision.problem.difficulty,
-              isSolved: false,
-              provenance: 'playlist_import'
-            },
-            client
-          )
-          problemId = row.id
-          createdProblemIds.add(problemId)
+              platform: identity.platform,
+              platformProblemId: identity.platformProblemId
+            })
+            if (conflicts.fields.length > 0) throw buildConflictError(conflicts)
+
+            const row = await problemsRepo.createProblemRow(
+              {
+                title: identity.title,
+                normalizedTitle: identity.normalizedTitle,
+                platform: identity.platform,
+                platformProblemId: identity.platformProblemId,
+                slug: identity.slug,
+                problemUrl: identity.problemUrl,
+                difficulty: decision.problem.difficulty,
+                isSolved: false,
+                provenance: 'playlist_import'
+              },
+              client
+            )
+            problemId = row.id
+            createdProblemIds.add(problemId)
+            for (const key of identityKeys) createdProblemsByIdentity.set(key, problemId)
+          }
         }
 
         const position = normalizePosition(trusted.position, index)
@@ -315,11 +332,7 @@ async function associatePlaylistVideo(
   )
   if (inserted) return { sourceId: inserted.id, created: true }
 
-  const raced = await sourcesRepo.findPlaylistSourceByVideo(
-    input.playlistId,
-    input.videoId,
-    client
-  )
+  const raced = await sourcesRepo.findPlaylistSourceByVideo(input.playlistId, input.videoId, client)
   if (!raced || raced.problem_id !== input.problemId) {
     await throwSourceConflict(raced?.problem_id ?? null, input.problemId, client)
   }
@@ -342,13 +355,9 @@ async function throwSourceConflict(
 ): Promise<never> {
   const ids = [existingProblemId, proposedProblemId].filter((id): id is string => Boolean(id))
   const rows = await problemsRepo.getProblemRowsByIds(ids, client)
-  throw new AppError(
-    'CONFLICT',
-    'This playlist video is already linked to a different problem.',
-    {
-      conflictFields: ['existingSource'],
-      existingSourceProblemId: existingProblemId,
-      existingProblems: rows.map(toProblemConflictRef)
-    }
-  )
+  throw new AppError('CONFLICT', 'This playlist video is already linked to a different problem.', {
+    conflictFields: ['existingSource'],
+    existingSourceProblemId: existingProblemId,
+    existingProblems: rows.map(toProblemConflictRef)
+  })
 }

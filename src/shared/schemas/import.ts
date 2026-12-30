@@ -60,12 +60,8 @@ export const importDecisionSchema = z.discriminatedUnion('action', [
 export const prepareImportInputSchema = z
   .object({
     categoryId: categoryIdSchema,
-    playlistUrl: youtubePlaylistUrlSchema
-      .nullish()
-      .transform((value) => value ?? undefined),
-    playlistId: playlistIdSchema
-      .nullish()
-      .transform((value) => value ?? undefined)
+    playlistUrl: youtubePlaylistUrlSchema.nullish().transform((value) => value ?? undefined),
+    playlistId: playlistIdSchema.nullish().transform((value) => value ?? undefined)
   })
   .refine((value) => (value.playlistUrl !== undefined) !== (value.playlistId !== undefined), {
     message: 'Provide either a playlist URL or a saved playlist identifier.',

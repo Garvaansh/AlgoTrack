@@ -3,8 +3,7 @@ import * as playlistsRepo from '../../repositories/playlists'
 import * as sourcesRepo from '../../repositories/problem-sources'
 import { YOUTUBE_METADATA_RETENTION_DAYS } from '../../../shared/types/playlist'
 
-export const YOUTUBE_METADATA_RETENTION_MS =
-  YOUTUBE_METADATA_RETENTION_DAYS * 24 * 60 * 60 * 1000
+export const YOUTUBE_METADATA_RETENTION_MS = YOUTUBE_METADATA_RETENTION_DAYS * 24 * 60 * 60 * 1000
 
 export interface RetentionCleanupResult {
   expiredPlaylistTitles: number

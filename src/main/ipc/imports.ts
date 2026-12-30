@@ -10,16 +10,12 @@ import * as importsService from '../services/imports'
 import { registerHandler } from './register'
 
 export function registerImportIpc(): void {
-  registerHandler(
-    IPC_CHANNELS.importsPrepare,
-    z.tuple([prepareImportInputSchema]),
-    ([input]) => importsService.prepareImport(input)
+  registerHandler(IPC_CHANNELS.importsPrepare, z.tuple([prepareImportInputSchema]), ([input]) =>
+    importsService.prepareImport(input)
   )
 
-  registerHandler(
-    IPC_CHANNELS.importsConfirm,
-    z.tuple([confirmImportInputSchema]),
-    ([input]) => importsService.confirmImport(input)
+  registerHandler(IPC_CHANNELS.importsConfirm, z.tuple([confirmImportInputSchema]), ([input]) =>
+    importsService.confirmImport(input)
   )
 
   registerHandler(

@@ -34,6 +34,13 @@ export interface ImportConflictDetails {
   existingSourceProblemId: string | null
 }
 
+/** A problem URL referenced by more than one distinct video in the same preview. */
+export interface SharedReferenceInfo {
+  canonicalUrl: string
+  /** Distinct video ids that reference this URL, in playlist order. */
+  videoIds: string[]
+}
+
 export interface ImportPreviewEntry {
   /** Opaque identifier of this preview entry. Use it in confirmation decisions. */
   entryId: string
@@ -47,6 +54,8 @@ export interface ImportPreviewEntry {
   unavailableReason: string | null
   resolutionStatus: ImportResolutionStatus
   explicitProblemLinks: ExtractedProblemLink[]
+  /** Present when distinct videos in this preview share a problem reference URL. */
+  sharedReferences?: SharedReferenceInfo[]
   existingProblem?: ExistingProblemSummary
   conflictDetails?: ImportConflictDetails
 }
