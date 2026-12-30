@@ -1,16 +1,37 @@
 import { useEffect, useState } from 'react'
-import { ExternalLink, ListVideo, RefreshCw, Trash2, Unlink } from 'lucide-react'
+import {
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  Info,
+  ListVideo,
+  Play,
+  RefreshCw,
+  Trash2,
+  Unlink
+} from 'lucide-react'
 import { useAppStore } from '@/store/app'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/primitives'
+import { ProgressBar } from '@/components/ui/primitives'
+import { ActionMenu } from '@/components/ui/action-menu'
+import { Dialog } from '@/components/ui/dialog'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/States'
-import { formatDateTime, pluralize } from '@/lib/format'
+import { PlaylistDetailView } from '@/components/playlists/PlaylistDetailView'
+import { formatPercent, pluralize } from '@/lib/format'
 import type { PlaylistSummary } from '@shared/types/playlist'
 
 type PendingRemove = { playlist: PlaylistSummary; categoryId: string; categoryName: string } | null
 
 export function Playlists(): React.JSX.Element {
+  const selectedPlaylistId = useAppStore((state) => state.selectedPlaylistId)
+  if (selectedPlaylistId) {
+    return <PlaylistDetailView key={selectedPlaylistId} playlistId={selectedPlaylistId} />
+  }
+  return <PlaylistOverview />
+}
+
+function PlaylistOverview(): React.JSX.Element {
   const playlists = useAppStore((state) => state.playlists)
   const playlistsLoading = useAppStore((state) => state.playlistsLoading)
   const playlistsError = useAppStore((state) => state.playlistsError)
@@ -20,10 +41,12 @@ export function Playlists(): React.JSX.Element {
   const refreshPlaylists = useAppStore((state) => state.refreshPlaylists)
   const refreshCore = useAppStore((state) => state.refreshCore)
   const openImportDialog = useAppStore((state) => state.openImportDialog)
+  const openPlaylist = useAppStore((state) => state.openPlaylist)
   const addToast = useAppStore((state) => state.addToast)
 
   const [pendingRemove, setPendingRemove] = useState<PendingRemove>(null)
   const [pendingDelete, setPendingDelete] = useState<PlaylistSummary | null>(null)
+  const [manageCategoriesFor, setManageCategoriesFor] = useState<PlaylistSummary | null>(null)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
@@ -40,6 +63,16 @@ export function Playlists(): React.JSX.Element {
       if (!response.ok) addToast(response.error.message, 'error')
     } catch {
       addToast('Could not open the link.', 'error')
+    }
+  }
+
+  const copyText = async (text: string, label: string): Promise<void> => {
+    try {
+      const response = await window.api.copyText(text)
+      if (response.ok) addToast(`${label} copied.`)
+      else addToast('Could not copy the link.', 'error')
+    } catch {
+      addToast('Could not copy the link.', 'error')
     }
   }
 
@@ -75,12 +108,7 @@ export function Playlists(): React.JSX.Element {
     try {
       const response = await window.api.playlists.deleteLocalData(pendingDelete.id)
       if (response.ok) {
-        addToast(
-          `Deleted local YouTube data for this playlist (${pluralize(
-            response.data.removedTutorialAssociations,
-            'playlist tutorial link'
-          )} removed). Problems and progress stay.`
-        )
+        addToast('Local playlist data deleted. Problems and progress stay.')
         setPendingDelete(null)
         await refreshCore()
       } else {
@@ -95,15 +123,6 @@ export function Playlists(): React.JSX.Element {
 
   return (
     <div className="flex flex-col gap-3 p-4">
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h1 className="text-[15px] font-semibold">Playlists</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Saved playlists and their category links.
-          </p>
-        </div>
-      </header>
-
       {playlistsError && (
         <ErrorState message={playlistsError} onRetry={() => void refreshPlaylists()} />
       )}
@@ -114,7 +133,7 @@ export function Playlists(): React.JSX.Element {
         <EmptyState
           icon={<ListVideo className="size-5" aria-hidden="true" />}
           title="No saved playlists"
-          description="Import a public YouTube playlist into a category. You review every entry before anything is saved."
+          description="Import a public YouTube playlist. You review every entry before anything is saved."
           action={
             <Button
               variant="primary"
@@ -126,121 +145,198 @@ export function Playlists(): React.JSX.Element {
           }
         />
       ) : (
-        <ul className="flex flex-col gap-2.5">
+        <ul className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
           {playlists.map((playlist) => {
-            const titleMissing = !playlist.title
-            const metadataExpired = !playlist.metadataExpiresAt
+            const title = playlist.title ?? 'YouTube playlist'
+            const study = playlist.study
+            const watchedPercent =
+              study.entryCount > 0 ? (study.watchedCount / study.entryCount) * 100 : 0
+            const solvedPercent =
+              study.problemCount > 0 ? (study.solvedCount / study.problemCount) * 100 : 0
+            const linkedCategories = playlist.categoryIds.map(categoryName)
+            const canContinue = study.entryCount > 0 && study.watchedCount < study.entryCount
             return (
               <li
                 key={playlist.id}
-                className="flex flex-col gap-2 rounded-md border border-border-subtle bg-card p-3"
+                className="flex flex-col gap-2 rounded-md border border-border-subtle bg-card p-3 transition-colors hover:border-border"
               >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-                      <span className="min-w-0 break-words">
-                        {playlist.title ?? 'YouTube title unavailable'}
+                <div className="flex items-start gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openPlaylist(playlist.id)}
+                    className="group flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 text-left"
+                  >
+                    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-panel text-muted-foreground group-hover:text-foreground">
+                      <ListVideo className="size-4" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-sm font-semibold text-foreground">
+                        {title}
                       </span>
-                      {titleMissing && <Badge tone="muted">Title not retained</Badge>}
-                    </h2>
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-                      YouTube playlist ID:{' '}
-                      <span className="font-mono text-[10px] text-foreground">
-                        {playlist.youtubePlaylistId}
+                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                        {study.entryCount > 0
+                          ? pluralize(study.entryCount, 'video')
+                          : 'Video list not loaded yet'}
+                        {study.problemCount > 0
+                          ? ` · ${pluralize(study.problemCount, 'problem')}`
+                          : ''}
                       </span>
-                    </p>
-                    <p
-                      className="mt-0.5 break-all font-mono text-[10px] text-subtle-foreground"
-                      title={playlist.playlistUrl}
-                    >
-                      {playlist.playlistUrl}
-                    </p>
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-                      Last synced:{' '}
-                      {playlist.lastSyncedAt ? formatDateTime(playlist.lastSyncedAt) : 'Never'}
-                      {' · '}
-                      {metadataExpired
-                        ? 'No retained YouTube metadata'
-                        : `Metadata expires ${formatDateTime(playlist.metadataExpiresAt)}`}
-                    </p>
-                    {titleMissing && (
-                      <p className="mt-0.5 text-[11px] text-subtle-foreground">
-                        Run a resync to refresh the YouTube title.
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => openImportDialog({ mode: 'resync', playlist })}
-                    >
-                      <RefreshCw className="size-3.5" aria-hidden="true" />
-                      Resync
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void openExternal(playlist.playlistUrl)}
-                    >
-                      <ExternalLink className="size-3.5" aria-hidden="true" />
-                      Open on YouTube
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setActionError(null)
-                        setPendingDelete(playlist)
-                      }}
-                    >
-                      <Trash2 className="size-3.5" aria-hidden="true" />
-                      Delete local data
-                    </Button>
-                  </div>
+                      <span className="mt-0.5 block truncate text-[11px] text-subtle-foreground">
+                        {linkedCategories.length > 0
+                          ? linkedCategories.join(', ')
+                          : 'No linked category'}
+                      </span>
+                    </span>
+                    <ChevronRight
+                      className="mt-1 size-4 shrink-0 text-subtle-foreground transition-colors group-hover:text-foreground"
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <ActionMenu
+                    triggerLabel={`Actions for ${title}`}
+                    items={[
+                      {
+                        label: 'Resync playlist',
+                        icon: <RefreshCw className="size-3.5" aria-hidden="true" />,
+                        onSelect: () => openImportDialog({ mode: 'resync', playlist })
+                      },
+                      {
+                        label: 'Open on YouTube',
+                        icon: <ExternalLink className="size-3.5" aria-hidden="true" />,
+                        onSelect: () => void openExternal(playlist.playlistUrl)
+                      },
+                      {
+                        label: 'Copy playlist URL',
+                        icon: <Copy className="size-3.5" aria-hidden="true" />,
+                        onSelect: () => void copyText(playlist.playlistUrl, 'Playlist URL')
+                      },
+                      {
+                        label: 'Manage linked categories',
+                        icon: <Unlink className="size-3.5" aria-hidden="true" />,
+                        onSelect: () => setManageCategoriesFor(playlist)
+                      },
+                      {
+                        label: 'View playlist details',
+                        icon: <Info className="size-3.5" aria-hidden="true" />,
+                        onSelect: () => openPlaylist(playlist.id)
+                      },
+                      {
+                        label: 'Delete local playlist data',
+                        icon: <Trash2 className="size-3.5" aria-hidden="true" />,
+                        danger: true,
+                        onSelect: () => {
+                          setActionError(null)
+                          setPendingDelete(playlist)
+                        }
+                      }
+                    ]}
+                  />
                 </div>
 
-                <div className="rounded-md border border-border-subtle bg-panel px-2.5 py-2">
-                  <p className="text-[11px] font-medium text-muted-foreground">Linked categories</p>
-                  {playlist.categoryIds.length === 0 ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      This playlist is not linked to a category. Use Resync to import it into a
-                      category.
-                    </p>
-                  ) : (
-                    <ul className="mt-1 flex flex-col divide-y divide-border-subtle">
-                      {playlist.categoryIds.map((categoryId) => (
-                        <li
-                          key={categoryId}
-                          className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-xs"
-                        >
-                          <span className="min-w-0 truncate font-medium text-foreground">
-                            {categoryName(categoryId)}
+                {study.entryCount > 0 ? (
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-muted-foreground">Watched</span>
+                      <span className="font-mono text-foreground tabular-nums">
+                        {study.watchedCount}/{study.entryCount} · {formatPercent(watchedPercent)}
+                      </span>
+                    </div>
+                    <ProgressBar
+                      value={watchedPercent}
+                      label={`${title} watched progress`}
+                      size="sm"
+                    />
+                    {study.problemCount > 0 && (
+                      <>
+                        <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-muted-foreground">Problems solved</span>
+                          <span className="font-mono text-foreground tabular-nums">
+                            {study.solvedCount}/{study.problemCount} ·{' '}
+                            {formatPercent(solvedPercent)}
                           </span>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              setPendingRemove({
-                                playlist,
-                                categoryId,
-                                categoryName: categoryName(categoryId)
-                              })
-                            }
-                            aria-label={`Remove playlist from ${categoryName(categoryId)}`}
-                          >
-                            <Unlink className="size-3.5" aria-hidden="true" />
-                            Remove from category
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                        </div>
+                        <ProgressBar
+                          value={solvedPercent}
+                          label={`${title} solved progress`}
+                          size="sm"
+                        />
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-subtle-foreground">
+                    Resync to load videos and study progress.
+                  </p>
+                )}
+
+                <div className="mt-auto flex items-center justify-between gap-2 pt-0.5">
+                  <Button
+                    size="sm"
+                    variant={canContinue ? 'primary' : 'secondary'}
+                    onClick={() => openPlaylist(playlist.id)}
+                  >
+                    <Play className="size-3.5" aria-hidden="true" />
+                    {canContinue ? 'Continue learning' : 'Open playlist'}
+                  </Button>
                 </div>
               </li>
             )
           })}
         </ul>
+      )}
+
+      {manageCategoriesFor && (
+        <Dialog
+          title="Linked categories"
+          description={manageCategoriesFor.title ?? 'YouTube playlist'}
+          onClose={() => setManageCategoriesFor(null)}
+          size="md"
+          footer={
+            <Button variant="secondary" onClick={() => setManageCategoriesFor(null)}>
+              Close
+            </Button>
+          }
+        >
+          {(() => {
+            const current =
+              playlists.find((item) => item.id === manageCategoriesFor.id) ?? manageCategoriesFor
+            return current.categoryIds.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                This playlist is not linked to a category. Resync it to import its videos into a
+                category.
+              </p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-border-subtle rounded-md border border-border-subtle">
+                {current.categoryIds.map((categoryId) => (
+                  <li
+                    key={categoryId}
+                    className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs"
+                  >
+                    <span className="min-w-0 truncate font-medium text-foreground">
+                      {categoryName(categoryId)}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setManageCategoriesFor(null)
+                        setPendingRemove({
+                          playlist: current,
+                          categoryId,
+                          categoryName: categoryName(categoryId)
+                        })
+                      }}
+                      aria-label={`Remove playlist from ${categoryName(categoryId)}`}
+                    >
+                      <Unlink className="size-3.5" aria-hidden="true" />
+                      Remove
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )
+          })()}
+        </Dialog>
       )}
 
       {pendingRemove && (
@@ -260,21 +356,20 @@ export function Playlists(): React.JSX.Element {
           <p>
             Remove{' '}
             <span className="font-medium text-foreground">
-              &ldquo;{pendingRemove.playlist.title ?? pendingRemove.playlist.youtubePlaylistId}
-              &rdquo;
+              &ldquo;{pendingRemove.playlist.title ?? 'YouTube playlist'}&rdquo;
             </span>{' '}
             from <span className="font-medium text-foreground">{pendingRemove.categoryName}</span>?
           </p>
           <p>
-            Only this category link is removed. The playlist record, other category links, tutorial
-            links, problems, and completion progress stay.
+            Only this category link is removed. The playlist, its videos, other category links,
+            tutorial links, problems, and completion progress stay.
           </p>
         </ConfirmDialog>
       )}
 
       {pendingDelete && (
         <ConfirmDialog
-          title="Delete local YouTube data"
+          title="Delete local playlist data"
           confirmLabel="Delete local data"
           tone="danger"
           busy={busy}
@@ -289,14 +384,15 @@ export function Playlists(): React.JSX.Element {
           <p>
             Delete local data for{' '}
             <span className="font-medium text-foreground">
-              &ldquo;{pendingDelete.title ?? pendingDelete.youtubePlaylistId}&rdquo;
+              &ldquo;{pendingDelete.title ?? 'YouTube playlist'}&rdquo;
             </span>
             ?
           </p>
           <p>
-            This removes the saved playlist record, its category links, and its playlist-managed
-            tutorial links from AlgoTrack. It does not delete the YouTube playlist or its videos.
-            Problems, completion progress, and manual tutorial links stay.
+            This removes the saved playlist record, its video list and watched state, its category
+            links, and its playlist-managed tutorial links from AlgoTrack. It does not delete the
+            YouTube playlist or its videos. Problems, completion progress, and manual tutorial links
+            stay.
           </p>
         </ConfirmDialog>
       )}
