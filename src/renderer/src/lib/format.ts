@@ -65,6 +65,22 @@ export function formatDateTime(iso: string | null | undefined): string {
   })
 }
 
+/** Exact local timestamp with timezone name, used in relative-time tooltips. */
+export function formatExactTimestamp(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZoneName: 'short'
+  })
+}
+
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return '—'
   const date = new Date(iso)
@@ -83,13 +99,18 @@ export function formatTime(iso: string | null | undefined): string {
   return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 }
 
-export function formatRelative(iso: string | null | undefined): string {
+/**
+ * Relative label computed from absolute instants. `nowMs` lets callers refresh it
+ * periodically. Invalid values return a dash; future values show the exact date.
+ */
+export function formatRelative(iso: string | null | undefined, nowMs: number = Date.now()): string {
   if (!iso) return '—'
   const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return '—'
-  const diffMs = Date.now() - date.getTime()
-  if (diffMs < 0) return formatDateTime(iso)
-  const minutes = Math.floor(diffMs / 60000)
+  const time = date.getTime()
+  if (Number.isNaN(time)) return '—'
+  const diffMs = nowMs - time
+  if (diffMs < -60000) return formatDateTime(iso)
+  const minutes = Math.floor(Math.max(0, diffMs) / 60000)
   if (minutes < 1) return 'Just now'
   if (minutes < 60) return `${minutes} min ago`
   const hours = Math.floor(minutes / 60)
