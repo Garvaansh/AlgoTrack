@@ -3,7 +3,8 @@ import { IPC_CHANNELS } from '../../shared/ipc'
 import { categoryIdSchema } from '../../shared/schemas/category'
 import {
   playlistIdSchema,
-  removePlaylistFromCategoryInputSchema
+  removePlaylistFromCategoryInputSchema,
+  setPlaylistEntryWatchedInputSchema
 } from '../../shared/schemas/playlist'
 import * as playlistsService from '../services/playlists'
 import { registerHandler } from './register'
@@ -13,6 +14,16 @@ export function registerPlaylistIpc(): void {
 
   registerHandler(IPC_CHANNELS.playlistsGet, z.tuple([playlistIdSchema]), ([id]) =>
     playlistsService.getPlaylist(id)
+  )
+
+  registerHandler(IPC_CHANNELS.playlistsGetDetail, z.tuple([playlistIdSchema]), ([id]) =>
+    playlistsService.getPlaylistDetail(id)
+  )
+
+  registerHandler(
+    IPC_CHANNELS.playlistsSetEntryWatched,
+    z.tuple([setPlaylistEntryWatchedInputSchema]),
+    ([input]) => playlistsService.setPlaylistEntryWatched(input)
   )
 
   registerHandler(

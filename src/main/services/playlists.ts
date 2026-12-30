@@ -1,4 +1,4 @@
-import { withTransaction } from '../db/connection'
+import { getPool, withTransaction, type Queryable } from '../db/connection'
 import { AppError } from '../errors'
 import * as categoriesRepo from '../repositories/categories'
 import * as playlistsRepo from '../repositories/playlists'
@@ -8,8 +8,16 @@ import {
   isRetainedApiDataExpired,
   YOUTUBE_METADATA_RETENTION_MS
 } from './imports/retention'
-import type { DeletePlaylistLocalDataResult, PlaylistSummary } from '../../shared/types/playlist'
-import type { RemovePlaylistFromCategoryData } from '../../shared/schemas/playlist'
+import type {
+  DeletePlaylistLocalDataResult,
+  PlaylistDetail,
+  PlaylistEntryView,
+  PlaylistSummary
+} from '../../shared/types/playlist'
+import type {
+  RemovePlaylistFromCategoryData,
+  SetPlaylistEntryWatchedData
+} from '../../shared/schemas/playlist'
 
 function toPlaylistSummary(record: playlistsRepo.PlaylistRecord, now: Date): PlaylistSummary {
   const refreshedAt = record.metadataRefreshedAt
@@ -27,7 +35,30 @@ function toPlaylistSummary(record: playlistsRepo.PlaylistRecord, now: Date): Pla
       metadataRefreshedAt && refreshedAt
         ? new Date(refreshedAt.getTime() + YOUTUBE_METADATA_RETENTION_MS).toISOString()
         : null,
-    categoryIds: record.categoryIds
+    categoryIds: record.categoryIds,
+    study: record.study
+  }
+}
+
+function toPlaylistEntryView(
+  row: playlistsRepo.PlaylistEntryWithProblemRow,
+  now: Date
+): PlaylistEntryView {
+  const expired = isRetainedApiDataExpired(row.api_refreshed_at, now)
+  const detailsAvailable = !expired && Boolean(row.youtube_video_id && row.video_url)
+  return {
+    id: row.id,
+    position: row.position,
+    videoId: detailsAvailable ? row.youtube_video_id : null,
+    videoUrl: detailsAvailable ? row.video_url : null,
+    title: !expired ? row.youtube_title : null,
+    detailsAvailable,
+    problemId: row.problem_id,
+    problemTitle: row.problem_title,
+    problemUrl: row.problem_url,
+    isSolved: row.is_solved,
+    isWatched: row.is_watched,
+    watchedAt: row.watched_at ? row.watched_at.toISOString() : null
   }
 }
 
@@ -43,6 +74,38 @@ export async function getPlaylist(id: string): Promise<PlaylistSummary> {
   const record = await playlistsRepo.getPlaylistById(id)
   if (!record) throw new AppError('NOT_FOUND', 'Playlist not found.')
   return toPlaylistSummary(record, new Date())
+}
+
+export async function getPlaylistDetail(
+  id: string,
+  db: Queryable = getPool()
+): Promise<PlaylistDetail> {
+  if (db === getPool()) await cleanupExpiredYouTubeData()
+  const record = await playlistsRepo.getPlaylistById(id, db)
+  if (!record) throw new AppError('NOT_FOUND', 'Playlist not found.')
+  const now = new Date()
+  const rows = await playlistsRepo.listActivePlaylistEntries(id, db)
+  return {
+    playlist: toPlaylistSummary(record, now),
+    entries: rows.map((row) => toPlaylistEntryView(row, now)),
+    hasEntries: record.study.entryCount > 0
+  }
+}
+
+export async function setPlaylistEntryWatched(
+  input: SetPlaylistEntryWatchedData
+): Promise<PlaylistEntryView> {
+  return withTransaction(async (client) => {
+    const updated = await playlistsRepo.setPlaylistEntryWatchedRow(
+      input.entryId,
+      input.watched,
+      client
+    )
+    if (!updated) throw new AppError('NOT_FOUND', 'Playlist video not found.')
+    const row = await playlistsRepo.getPlaylistEntryById(input.entryId, client)
+    if (!row) throw new AppError('NOT_FOUND', 'Playlist video not found.')
+    return toPlaylistEntryView(row, new Date())
+  })
 }
 
 export async function listCategoryPlaylists(categoryId: string): Promise<PlaylistSummary[]> {
@@ -79,9 +142,9 @@ export async function removePlaylistFromCategory(
 
 /**
  * Scoped deletion of local YouTube-related data for one playlist.
- * Removes playlist-managed tutorial sources, category-playlist links, and the
- * playlist row. Canonical problems, category-problem links, progress, and manual
- * tutorial sources are preserved.
+ * Removes playlist-managed tutorial sources, playlist entries, category-playlist
+ * links, and the playlist row. Canonical problems, category-problem links,
+ * progress, and manual tutorial sources are preserved.
  */
 export async function deletePlaylistLocalData(
   playlistId: string
