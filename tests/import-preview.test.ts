@@ -27,7 +27,7 @@ function previewData(): Omit<ImportPreview, 'previewId' | 'expiresAt'> {
   }
 }
 
-function createStore(options = {}) {
+function createStore(options = {}): ImportPreviewStore<{ categoryId: string }> {
   return new ImportPreviewStore<{ categoryId: string }>(options)
 }
 

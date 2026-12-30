@@ -1,6 +1,14 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { handlers, openExternal, youtubeService, playlistsService, importsService } = vi.hoisted(
+const {
+  handlers,
+  openExternal,
+  youtubeService,
+  youtubeConnection,
+  playlistsService,
+  importsService,
+  practiceService
+} = vi.hoisted(
   () => ({
     handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>(),
     openExternal: vi.fn(),
@@ -9,6 +17,7 @@ const { handlers, openExternal, youtubeService, playlistsService, importsService
       parsePlaylistUrl: vi.fn(),
       fetchPlaylist: vi.fn()
     },
+    youtubeConnection: { testYouTubeConnection: vi.fn() },
     playlistsService: {
       listPlaylists: vi.fn(),
       getPlaylist: vi.fn(),
@@ -21,6 +30,11 @@ const { handlers, openExternal, youtubeService, playlistsService, importsService
       confirmImport: vi.fn(),
       cancelImportPreview: vi.fn(),
       preparePlaylistResync: vi.fn()
+    },
+    practiceService: {
+      recordAttempt: vi.fn(),
+      getResumeContext: vi.fn(),
+      getNextPending: vi.fn()
     }
   })
 )
@@ -36,8 +50,10 @@ vi.mock('electron', () => ({
 }))
 
 vi.mock('../src/main/services/youtube/playlists', () => youtubeService)
+vi.mock('../src/main/services/youtube/connection', () => youtubeConnection)
 vi.mock('../src/main/services/playlists', () => playlistsService)
 vi.mock('../src/main/services/imports', () => importsService)
+vi.mock('../src/main/services/practice', () => practiceService)
 
 import { registerIpcHandlers } from '../src/main/ipc'
 import { AppError } from '../src/main/errors'
@@ -139,6 +155,19 @@ describe('YouTube IPC handlers', () => {
       .mockReset()
       .mockImplementation((url: string) => parseYouTubePlaylistUrl(url))
     youtubeService.fetchPlaylist.mockReset().mockResolvedValue(sampleResult)
+    youtubeConnection.testYouTubeConnection.mockReset()
+  })
+
+  it('runs the user-triggered YouTube connectivity check without exposing secrets', async () => {
+    youtubeConnection.testYouTubeConnection.mockResolvedValueOnce({
+      connected: false,
+      message: 'YouTube rejected the API key.'
+    })
+    await expect(invoke(IPC_CHANNELS.youtubeTestConnection)).resolves.toEqual({
+      ok: true,
+      data: { connected: false, message: 'YouTube rejected the API key.' }
+    })
+    expect(youtubeConnection.testYouTubeConnection).toHaveBeenCalledTimes(1)
   })
 
   it('returns YouTube configuration status without calling the API', async () => {
@@ -360,6 +389,56 @@ describe('Playlist and import IPC handlers', () => {
       playlistId: PLAYLIST_ID,
       categoryId: CATEGORY_ID
     })
+  })
+
+  it('calls practice service methods and validates practice input', async () => {
+    const CATEGORY_ID = '550e8400-e29b-41d4-a716-446655440020'
+    const PROBLEM_ID = '550e8400-e29b-41d4-a716-446655440021'
+    const updated = { id: PROBLEM_ID, title: 'Two Sum' }
+    const resume = {
+      lastAttempted: updated,
+      lastAttemptedAt: '2026-12-29T10:00:00.000Z',
+      category: { id: CATEGORY_ID, name: 'Graphs' },
+      nextPending: null,
+      nextPendingCategory: null
+    }
+    practiceService.recordAttempt.mockReset().mockResolvedValue(updated)
+    practiceService.getResumeContext.mockReset().mockResolvedValue(resume)
+    practiceService.getNextPending.mockReset().mockResolvedValue({
+      category: null,
+      problem: updated
+    })
+
+    await expect(
+      invoke(IPC_CHANNELS.practiceRecordAttempt, {
+        problemId: PROBLEM_ID,
+        categoryId: CATEGORY_ID
+      })
+    ).resolves.toEqual({ ok: true, data: updated })
+    expect(practiceService.recordAttempt).toHaveBeenCalledWith({
+      problemId: PROBLEM_ID,
+      categoryId: CATEGORY_ID
+    })
+
+    await expect(invoke(IPC_CHANNELS.practiceGetResume)).resolves.toEqual({
+      ok: true,
+      data: resume
+    })
+
+    await expect(
+      invoke(IPC_CHANNELS.practiceGetNextPending, { categoryId: CATEGORY_ID })
+    ).resolves.toEqual({ ok: true, data: { category: null, problem: updated } })
+    expect(practiceService.getNextPending).toHaveBeenCalledWith({ categoryId: CATEGORY_ID })
+
+    const invalid = await invoke(IPC_CHANNELS.practiceRecordAttempt, {
+      problemId: 'not-a-uuid'
+    })
+    expect(invalid.ok).toBe(false)
+    if (!invalid.ok) expect(invalid.error.code).toBe('INVALID_INPUT')
+    const invalidNext = await invoke(IPC_CHANNELS.practiceGetNextPending, {
+      categoryId: 'bad'
+    })
+    expect(invalidNext.ok).toBe(false)
   })
 
   it('maps import errors and rejects untrusted senders', async () => {

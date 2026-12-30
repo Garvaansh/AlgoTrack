@@ -23,13 +23,24 @@ import {
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000001'
 
-const createCat = (name: string) => createCategoryInputSchema.parse({ name })
-const renameCat = (id: string, name: string) => updateCategoryInputSchema.parse({ id, name })
-const createProblem = (input: Record<string, unknown>) =>
+const createCat = (name: string): ReturnType<typeof createCategoryInputSchema.parse> =>
+  createCategoryInputSchema.parse({ name })
+const renameCat = (
+  id: string,
+  name: string
+): ReturnType<typeof updateCategoryInputSchema.parse> =>
+  updateCategoryInputSchema.parse({ id, name })
+const createProblem = (
+  input: Record<string, unknown>
+): ReturnType<typeof problemsService.createProblem> =>
   problemsService.createProblem(createProblemInputSchema.parse(input))
-const updateProblem = (input: Record<string, unknown>) =>
+const updateProblem = (
+  input: Record<string, unknown>
+): ReturnType<typeof problemsService.updateProblem> =>
   problemsService.updateProblem(updateProblemInputSchema.parse(input))
-const listProblems = (filters: Record<string, unknown> = {}) =>
+const listProblems = (
+  filters: Record<string, unknown> = {}
+): ReturnType<typeof problemsService.listProblems> =>
   problemsService.listProblems(problemListFiltersSchema.parse(filters))
 
 async function expectAppError(promise: Promise<unknown>, code: string): Promise<AppError> {
@@ -648,7 +659,7 @@ describe.skipIf(!testDbEnabled)('backend integration', () => {
       })
       await problemsService.setProblemSolved({ id: wildcard.id, isSolved: true })
 
-      const titles = async (filters: Record<string, unknown>) =>
+      const titles = async (filters: Record<string, unknown>): Promise<string[]> =>
         (await listProblems(filters)).map((item) => item.title)
 
       expect(await titles({ search: '  WORD ' })).toEqual(['Word Search'])

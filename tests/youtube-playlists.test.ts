@@ -57,7 +57,12 @@ interface FakeConfig {
   videosError?: Error
 }
 
-function createFakeClient(config: FakeConfig) {
+function createFakeClient(config: FakeConfig): {
+  client: YouTubeClientLike
+  getPlaylist: ReturnType<typeof vi.fn>
+  listPlaylistItems: ReturnType<typeof vi.fn>
+  getVideos: ReturnType<typeof vi.fn>
+} {
   const pages = config.pages ?? [{ items: [], nextPageToken: null }]
   let pageIndex = 0
 

@@ -44,7 +44,11 @@ const WORD_SEARCH_URL = 'https://leetcode.com/problems/word-search/'
 const N_QUEENS_URL = 'https://leetcode.com/problems/n-queens/'
 const PLAYLIST_URL = 'https://www.youtube.com/playlist?list=PLExample123'
 
-function makeClock(start: Date = BASE_TIME) {
+function makeClock(start: Date = BASE_TIME): {
+  now: () => Date
+  set: (value: Date) => void
+  advanceDays: (days: number) => void
+} {
   let current = new Date(start.getTime())
   return {
     now: () => new Date(current.getTime()),
@@ -75,7 +79,13 @@ interface FakeVideo {
 function createClient(
   videos: FakeVideo[],
   playlistOptions: { title?: string | null; itemCount?: number } = {}
-) {
+): {
+  client: YouTubeClientLike
+  getPlaylist: ReturnType<typeof vi.fn>
+  listPlaylistItems: ReturnType<typeof vi.fn>
+  getVideos: ReturnType<typeof vi.fn>
+  rawItems: YouTubePlaylistItem[]
+} {
   const rawItems: YouTubePlaylistItem[] = videos.map((video, index) => ({
     playlistItemId: video.playlistItemId ?? `item-${index + 1}`,
     videoId: video.videoId,
@@ -154,39 +164,47 @@ function createFailingClient(): YouTubeClientLike {
   }
 }
 
-const createCategory = (name: string) =>
+const createCategory = (name: string): ReturnType<typeof categoriesRepo.createCategory> =>
   categoriesRepo.createCategory(createCategoryInputSchema.parse({ name }))
 
-const createProblem = (input: Record<string, unknown>) =>
+const createProblem = (
+  input: Record<string, unknown>
+): ReturnType<typeof problemsService.createProblem> =>
   problemsService.createProblem(createProblemInputSchema.parse(input))
 
-const listProblems = (filters: Record<string, unknown> = {}) =>
+const listProblems = (
+  filters: Record<string, unknown> = {}
+): ReturnType<typeof problemsService.listProblems> =>
   problemsService.listProblems(problemListFiltersSchema.parse(filters))
 
-const draft = (title: string, problemUrl: string, overrides: Record<string, unknown> = {}) => ({
+const draft = (
+  title: string,
+  problemUrl: string,
+  overrides: Record<string, unknown> = {}
+): Record<string, unknown> => ({
   title,
   platform: 'leetcode',
   problemUrl,
   ...overrides
 })
-const use = (entryId: string, problemId: string) => ({
+const use = (entryId: string, problemId: string): Record<string, unknown> => ({
   entryId,
   action: 'use_existing' as const,
   problemId
 })
-const create = (entryId: string, problem: Record<string, unknown>) => ({
+const create = (entryId: string, problem: Record<string, unknown>): Record<string, unknown> => ({
   entryId,
   action: 'create_problem' as const,
   problem
 })
-const skip = (entryId: string) => ({ entryId, action: 'skip' as const })
+const skip = (entryId: string): Record<string, unknown> => ({ entryId, action: 'skip' as const })
 
 async function prepare(
   input: Record<string, unknown>,
   client: YouTubeClientLike,
   clock: { now: () => Date },
   options: { maxPages?: number } = {}
-) {
+): ReturnType<typeof importsService.prepareImport> {
   return importsService.prepareImport(prepareImportInputSchema.parse(input), {
     client,
     now: clock.now,
@@ -198,7 +216,7 @@ async function prepareResync(
   input: Record<string, unknown>,
   client: YouTubeClientLike,
   clock: { now: () => Date }
-) {
+): ReturnType<typeof importsService.preparePlaylistResync> {
   return importsService.preparePlaylistResync(prepareResyncInputSchema.parse(input), {
     client,
     now: clock.now
@@ -209,7 +227,7 @@ async function confirm(
   previewId: string,
   decisions: Array<Record<string, unknown>>,
   clock: { now: () => Date }
-) {
+): ReturnType<typeof importsService.confirmImport> {
   return importsService.confirmImport(
     confirmImportInputSchema.parse({ previewId, decisions }),
     { now: clock.now }
@@ -237,7 +255,14 @@ async function countRows(
   return result.rows[0].count
 }
 
-async function categoryProblemRows(categoryId: string) {
+async function categoryProblemRows(categoryId: string): Promise<
+  Array<{
+    problem_id: string
+    title: string
+    position: number
+    added_at: Date
+  }>
+> {
   const result = await getPool().query<{
     problem_id: string
     title: string
@@ -254,7 +279,16 @@ async function categoryProblemRows(categoryId: string) {
   return result.rows
 }
 
-async function playlistSourceRows(playlistId: string) {
+async function playlistSourceRows(playlistId: string): Promise<
+  Array<{
+    youtube_video_id: string
+    video_url: string
+    position: number
+    problem_id: string
+    title: string
+    api_refreshed_at: Date
+  }>
+> {
   const result = await getPool().query<{
     youtube_video_id: string
     video_url: string
@@ -1640,7 +1674,11 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     )
     if (!problem) throw new Error('Problem was not created.')
 
-    const readPlaylist = async () =>
+    const readPlaylist = async (): Promise<{
+      youtube_title: string | null
+      metadata_refreshed_at: Date | null
+      last_synced_at: Date | null
+    }> =>
       (
         await getPool().query<{
           youtube_title: string | null

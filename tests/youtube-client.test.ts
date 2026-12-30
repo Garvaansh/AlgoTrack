@@ -34,8 +34,11 @@ function errorResponse(reason: string, status = 400, headers: Record<string, str
   )
 }
 
-function createTestClient(fetchImpl: YouTubeFetch, overrides: Partial<YouTubeClientOptions> = {}) {
-  const sleep = vi.fn(async (_ms: number) => {})
+function createTestClient(
+  fetchImpl: YouTubeFetch,
+  overrides: Partial<YouTubeClientOptions> = {}
+): { client: ReturnType<typeof createYouTubeClient>; sleep: ReturnType<typeof vi.fn> } {
+  const sleep = vi.fn(async () => {})
   const client = createYouTubeClient({
     apiKey: API_KEY,
     fetchImpl,
