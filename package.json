@@ -1,10 +1,20 @@
 {
   "name": "algotrack",
-  "version": "0.1.0",
-  "description": "Local-first DSA practice tracker",
+  "version": "1.0.0",
+  "description": "Keep track of the DSA problems you solve and the YouTube playlists you learn from.",
   "main": "./out/main/index.js",
-  "author": "AlgoTrack contributors",
-  "homepage": "https://github.com/algotrack/algotrack",
+  "author": {
+    "name": "Ansh",
+    "url": "https://github.com/Garvaansh"
+  },
+  "homepage": "https://github.com/Garvaansh/AlgoTrack",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Garvaansh/AlgoTrack.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Garvaansh/AlgoTrack/issues"
+  },
   "license": "MIT",
   "scripts": {
     "format": "prettier --write .",
@@ -29,6 +39,7 @@
     "@electron-toolkit/utils": "^4.0.0",
     "clsx": "^2.1.1",
     "dotenv": "^18.0.10",
+    "lite-youtube-embed": "^0.4.0",
     "lucide-react": "^1.96.0",
     "pg": "^8.23.1",
     "tailwind-merge": "^3.5.0",
