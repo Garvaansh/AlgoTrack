@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, Check, ExternalLink, ListVideo, Pencil, Plus, X } from 'lucide-react'
+import { AlertTriangle, Check, Copy, ExternalLink, ListVideo, Pencil, Plus, X } from 'lucide-react'
 import type { Difficulty, ProblemPlatform } from '@shared/types/problem'
 import type { ImportPreviewEntry } from '@shared/types/import'
 import type { EntryDecisionState, EntryStatusKey } from '@/lib/import-review'
@@ -7,6 +7,7 @@ import {
   autoDecision,
   decisionNeedsDetails,
   draftFromEntry,
+  effectiveProblemLink,
   entryStatusKey,
   suggestEntryTitle
 } from '@/lib/import-review'
@@ -50,6 +51,14 @@ async function openExternal(url: string): Promise<void> {
   }
 }
 
+async function copyLink(url: string): Promise<void> {
+  try {
+    await window.api.copyText(url)
+  } catch {
+    // Copy failures stay quiet here; the URL remains visible as a title.
+  }
+}
+
 function entryPlatform(
   entry: ImportPreviewEntry,
   decision: EntryDecisionState
@@ -61,7 +70,7 @@ function entryPlatform(
     if (entry.existingProblem) return entry.existingProblem.platform
   }
   if (entry.existingProblem) return entry.existingProblem.platform
-  return entry.explicitProblemLinks[0]?.platform ?? null
+  return effectiveProblemLink(entry)?.platform ?? null
 }
 
 function problemLinkFor(entry: ImportPreviewEntry, decision: EntryDecisionState): string | null {
@@ -73,7 +82,7 @@ function problemLinkFor(entry: ImportPreviewEntry, decision: EntryDecisionState)
     return decision.picked.problemUrl
   }
   if (entry.existingProblem?.problemUrl) return entry.existingProblem.problemUrl
-  return entry.explicitProblemLinks[0]?.canonicalUrl ?? null
+  return effectiveProblemLink(entry)?.canonicalUrl ?? null
 }
 
 export function ImportEntryRow({
@@ -150,6 +159,14 @@ export function ImportEntryRow({
     if (effectiveDecision.action === 'create_problem') return
     onChange({ action: 'create_problem', draft: draftFromEntry(entry) })
   }
+
+  const recommendedUrl = entry.recommendedLink?.canonicalUrl ?? null
+  const orderedLinks = recommendedUrl
+    ? [
+        ...entry.explicitProblemLinks.filter((link) => link.canonicalUrl === recommendedUrl),
+        ...entry.explicitProblemLinks.filter((link) => link.canonicalUrl !== recommendedUrl)
+      ]
+    : entry.explicitProblemLinks
 
   const applyLink = (canonicalUrl: string, linkPlatform: ProblemPlatform): void => {
     const slug = slugFromProblemUrl(canonicalUrl)
@@ -359,44 +376,65 @@ export function ImportEntryRow({
                   <p className="text-[11px] font-medium text-muted-foreground">
                     Problem links in the video description
                   </p>
-                  {entry.explicitProblemLinks.map((problemLink) => (
-                    <div
-                      key={problemLink.canonicalUrl}
-                      className="flex flex-wrap items-center gap-1.5 text-[11px]"
-                    >
-                      <span className="text-muted-foreground">
-                        {formatPlatform(problemLink.platform)}
-                      </span>
-                      <a
-                        href={problemLink.canonicalUrl}
-                        onClick={(event) => {
-                          event.preventDefault()
-                          void openExternal(problemLink.canonicalUrl)
-                        }}
-                        className="min-w-0 max-w-full truncate font-mono text-[10px] text-foreground underline-offset-2 hover:underline"
-                        title={problemLink.canonicalUrl}
+                  {orderedLinks.map((problemLink) => {
+                    const isRecommended = problemLink.canonicalUrl === recommendedUrl
+                    const readable =
+                      formatSlugToTitle(slugFromProblemUrl(problemLink.canonicalUrl)) ??
+                      problemLink.canonicalUrl
+                    return (
+                      <div
+                        key={problemLink.canonicalUrl}
+                        className={cn(
+                          'flex flex-wrap items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-[11px]',
+                          isRecommended && 'bg-selected'
+                        )}
                       >
-                        {problemLink.canonicalUrl}
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => void openExternal(problemLink.canonicalUrl)}
-                        className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-hover hover:text-foreground"
-                        aria-label={`Open ${formatPlatform(problemLink.platform)} problem link`}
-                      >
-                        <ExternalLink className="size-3" aria-hidden="true" />
-                      </button>
-                      {!unavailable && (
+                        <span className="text-muted-foreground">
+                          {formatPlatform(problemLink.platform)}
+                        </span>
                         <button
                           type="button"
-                          onClick={() => applyLink(problemLink.canonicalUrl, problemLink.platform)}
-                          className="cursor-pointer rounded-sm border border-border-subtle px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+                          onClick={() => void openExternal(problemLink.canonicalUrl)}
+                          className="min-w-0 max-w-full cursor-pointer truncate text-left text-foreground underline-offset-2 hover:underline"
+                          title={problemLink.canonicalUrl}
                         >
-                          Use this link
+                          {readable}
                         </button>
-                      )}
-                    </div>
-                  ))}
+                        {isRecommended && (
+                          <span className="rounded-sm border border-border px-1 text-[10px] text-foreground">
+                            Recommended
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void openExternal(problemLink.canonicalUrl)}
+                          className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-hover hover:text-foreground"
+                          aria-label={`Open ${formatPlatform(problemLink.platform)} problem link`}
+                        >
+                          <ExternalLink className="size-3" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void copyLink(problemLink.canonicalUrl)}
+                          className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-hover hover:text-foreground"
+                          aria-label={`Copy ${formatPlatform(problemLink.platform)} problem link`}
+                        >
+                          <Copy className="size-3" aria-hidden="true" />
+                        </button>
+                        {!unavailable && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              applyLink(problemLink.canonicalUrl, problemLink.platform)
+                            }
+                            className="cursor-pointer rounded-sm border border-border-subtle px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+                          >
+                            Use this link
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
               )}
 

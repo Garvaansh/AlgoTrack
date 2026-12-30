@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, Loader2, RefreshCw, Search, ShieldCheck } from 'lucide-react'
+import { Check, ChevronDown, Loader2, RefreshCw, Search, ShieldCheck, X } from 'lucide-react'
 import type { ImportPreview } from '@shared/types/import'
 import type { DecisionsMap, EntryDecisionState, PreviewFilter } from '@/lib/import-review'
 import {
@@ -13,6 +13,7 @@ import { formatRemovedSource, formatTime } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Notice } from '@/components/ui/primitives'
+import { ActionMenu } from '@/components/ui/action-menu'
 import { ImportEntryRow } from './ImportEntryRow'
 
 const FILTER_OPTIONS: Array<{ value: PreviewFilter; label: string }> = [
@@ -125,15 +126,12 @@ export function ImportReview({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="truncate text-xs font-medium text-foreground">
             {preview.playlist.title ?? 'YouTube playlist'}
           </span>
           <span className="text-[11px] text-muted-foreground">
-            Target: <span className="text-foreground">{categoryName}</span>
-          </span>
-          <span className="hidden text-[11px] text-subtle-foreground sm:inline">
-            · YouTube titles are temporary for this review
+            {categoryName} · temporary review
           </span>
         </div>
         <Button
@@ -269,49 +267,44 @@ export function ImportReview({
             <ShieldCheck className="size-3.5" aria-hidden="true" />
             Select ready ({summary.readyUndecidedEntries})
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={onBulkReliable}
-            disabled={summary.reliableUndecidedEntries === 0 || bulkDisabled}
-          >
-            Existing only ({summary.reliableUndecidedEntries})
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={onBulkNewDrafts}
-            disabled={summary.readyNewDraftEntries === 0 || bulkDisabled}
-          >
-            New drafts ({summary.readyNewDraftEntries})
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={onBulkSkipUndecided}
-            disabled={summary.undecidedAvailableEntries === 0 || bulkDisabled}
-          >
-            Skip undecided ({summary.undecidedAvailableEntries})
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={onBulkSkipUnresolved}
-            disabled={summary.undecidedAvailableEntries === 0 || bulkDisabled}
-          >
-            Skip unresolved
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={onBulkDeselectAll}
-            disabled={
-              (summary.selectedEntries === 0 && summary.explicitlySkippedEntries === 0) ||
-              bulkDisabled
-            }
-          >
-            Deselect all
-          </Button>
+          <ActionMenu
+            triggerLabel="More bulk actions"
+            triggerClassName="size-7 border border-border-subtle bg-card"
+            items={[
+              {
+                label: `Existing only (${summary.reliableUndecidedEntries})`,
+                icon: <Check className="size-3.5" aria-hidden="true" />,
+                onSelect: onBulkReliable,
+                disabled: summary.reliableUndecidedEntries === 0 || bulkDisabled
+              },
+              {
+                label: `New drafts (${summary.readyNewDraftEntries})`,
+                icon: <Check className="size-3.5" aria-hidden="true" />,
+                onSelect: onBulkNewDrafts,
+                disabled: summary.readyNewDraftEntries === 0 || bulkDisabled
+              },
+              {
+                label: `Skip undecided (${summary.undecidedAvailableEntries})`,
+                icon: <X className="size-3.5" aria-hidden="true" />,
+                onSelect: onBulkSkipUndecided,
+                disabled: summary.undecidedAvailableEntries === 0 || bulkDisabled
+              },
+              {
+                label: 'Skip unresolved',
+                icon: <X className="size-3.5" aria-hidden="true" />,
+                onSelect: onBulkSkipUnresolved,
+                disabled: summary.undecidedAvailableEntries === 0 || bulkDisabled
+              },
+              {
+                label: 'Deselect all',
+                icon: <X className="size-3.5" aria-hidden="true" />,
+                onSelect: onBulkDeselectAll,
+                disabled:
+                  (summary.selectedEntries === 0 && summary.explicitlySkippedEntries === 0) ||
+                  bulkDisabled
+              }
+            ]}
+          />
         </div>
       </div>
 

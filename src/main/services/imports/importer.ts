@@ -106,6 +106,7 @@ export async function confirmImport(
       const createdSourceIds = new Set<string>()
       const refreshedSourceIds = new Set<string>()
       const processedVideoIds = new Set<string>()
+      const problemByEntryId = new Map<string, string>()
       let newCategoryAssociations = 0
       let newTutorialAssociations = 0
       let selectedEntries = 0
@@ -176,6 +177,7 @@ export async function confirmImport(
           }
         }
 
+        problemByEntryId.set(previewEntry.entryId, problemId)
         const position = normalizePosition(trusted.position, index)
         const firstSelectedOccurrence = !processedVideoIds.has(trusted.videoId)
         processedVideoIds.add(trusted.videoId)
@@ -219,6 +221,34 @@ export async function confirmImport(
           client
         )
       }
+
+      // Persist complete playlist membership, including video-only entries.
+      // Local watched state is preserved by the repository.
+      const entryPositionByEntryId = new Map(
+        preview.entries.map((item, itemIndex) => [
+          item.entryId,
+          normalizePosition(item.position, itemIndex)
+        ])
+      )
+      const membershipItems: playlistsRepo.PlaylistEntrySyncItem[] = []
+      for (const item of context.entries) {
+        const videoId = item.source.videoId
+        if (!videoId) continue
+        const position = entryPositionByEntryId.get(item.entryId) ?? item.source.position ?? 0
+        membershipItems.push({
+          videoId,
+          videoUrl: item.source.videoUrl ?? `https://www.youtube.com/watch?v=${videoId}`,
+          title: item.source.originalTitle,
+          position,
+          problemId: problemByEntryId.get(item.entryId) ?? null
+        })
+      }
+      await playlistsRepo.syncPlaylistEntries(
+        playlistRecord.id,
+        membershipItems,
+        context.fetchedAt,
+        client
+      )
 
       await playlistsRepo.updateLastSyncedAt(playlistRecord.id, nowFn(), client)
 

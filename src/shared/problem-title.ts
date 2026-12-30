@@ -29,6 +29,7 @@ const MINOR_WORDS = new Set([
 ])
 
 const ORDINAL_SUFFIXES = new Set(['st', 'nd', 'rd', 'th'])
+const SINGLE_LETTER_PREFIXES = new Set(['n', 'k', 'm', 'q'])
 
 const ROMAN_NUMERALS = new Set([
   'ii',
@@ -76,8 +77,9 @@ export function formatSlugToTitle(slug: string | null | undefined): string | nul
     const token = tokens[index]
     const next = tokens[index + 1]
 
-    // Single-letter token joined to the following word: "n-queens" -> "N-Queens".
-    if (token.length === 1 && /[a-z]/.test(token) && next) {
+    // Single-letter variable joined to the following word: "n-queens" -> "N-Queens",
+    // "k-th" -> "K-th". Ordinary words like "a-phone" stay separate.
+    if (token.length === 1 && SINGLE_LETTER_PREFIXES.has(token) && next) {
       if (ORDINAL_SUFFIXES.has(next)) {
         words.push(`${token.toUpperCase()}-${next}`)
         index += 1

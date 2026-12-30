@@ -46,6 +46,8 @@ export async function cleanupExpiredYouTubeData(
   const cutoff = metadataCutoff(now)
   const expiredPlaylistTitles = await playlistsRepo.clearExpiredPlaylistMetadata(cutoff, db)
   const removedPlaylistSources = await sourcesRepo.deleteExpiredPlaylistSources(cutoff, db)
+  // Clear expired API fields on playlist entries; local watched state stays.
+  await playlistsRepo.clearExpiredPlaylistEntryMetadata(cutoff, db)
   return { expiredPlaylistTitles, removedPlaylistSources }
 }
 

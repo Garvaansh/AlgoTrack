@@ -54,6 +54,8 @@ export interface ImportPreviewEntry {
   unavailableReason: string | null
   resolutionStatus: ImportResolutionStatus
   explicitProblemLinks: ExtractedProblemLink[]
+  /** Unique strong title-to-slug candidate among several explicit links. */
+  recommendedLink?: ExtractedProblemLink
   /** Present when distinct videos in this preview share a problem reference URL. */
   sharedReferences?: SharedReferenceInfo[]
   existingProblem?: ExistingProblemSummary

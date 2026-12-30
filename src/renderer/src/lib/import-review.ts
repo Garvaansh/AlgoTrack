@@ -1,12 +1,14 @@
 import type { ConfirmImportInput } from '@shared/schemas/import'
 import { isHttpUrl } from '../../../shared/url'
 import { formatSlugToTitle, slugFromProblemUrl } from '../../../shared/problem-title'
+import { preferredProblemLink } from '../../../shared/problem-candidate'
 import type { Difficulty, ProblemPlatform } from '@shared/types/problem'
 import type {
   ImportPreview,
   ImportPreviewEntry,
   ImportResolutionStatus
 } from '@shared/types/import'
+import type { ExtractedProblemLink } from '@shared/types/youtube'
 
 export interface CreateProblemDraftForm {
   title: string
@@ -59,6 +61,23 @@ export function isSharedReferenceEntry(entry: ImportPreviewEntry): boolean {
   return (entry.sharedReferences?.length ?? 0) > 0
 }
 
+/** The link used for title suggestion and drafts: recommended, or the only link. */
+export function effectiveProblemLink(entry: ImportPreviewEntry): ExtractedProblemLink | null {
+  return preferredProblemLink(
+    entry.originalTitle,
+    entry.explicitProblemLinks,
+    entry.recommendedLink?.canonicalUrl
+  )
+}
+
+function sharedForSelectedLink(entry: ImportPreviewEntry): boolean {
+  const link = effectiveProblemLink(entry)
+  if (!link) return isSharedReferenceEntry(entry)
+  return (entry.sharedReferences ?? []).some(
+    (reference) => reference.canonicalUrl === link.canonicalUrl
+  )
+}
+
 export function emptyDraft(): CreateProblemDraftForm {
   return { title: '', platform: '', platformProblemId: '', problemUrl: '', difficulty: '' }
 }
@@ -73,7 +92,7 @@ export function suggestEntryTitle(entry: ImportPreviewEntry): EntryTitleSuggesti
   if (entry.existingProblem?.title) {
     return { title: entry.existingProblem.title, source: 'existing' }
   }
-  const link = entry.explicitProblemLinks.length === 1 ? entry.explicitProblemLinks[0] : null
+  const link = effectiveProblemLink(entry)
   const slugTitle = link ? formatSlugToTitle(slugFromProblemUrl(link.canonicalUrl)) : null
   if (slugTitle) return { title: slugTitle, source: 'slug' }
   const original = entry.originalTitle?.trim()
@@ -82,7 +101,7 @@ export function suggestEntryTitle(entry: ImportPreviewEntry): EntryTitleSuggesti
 }
 
 export function draftFromEntry(entry: ImportPreviewEntry): CreateProblemDraftForm {
-  const link = entry.explicitProblemLinks.length === 1 ? entry.explicitProblemLinks[0] : null
+  const link = effectiveProblemLink(entry)
   const suggestion = suggestEntryTitle(entry)
   return {
     title: suggestion.source === 'existing' ? '' : suggestion.title,
@@ -97,9 +116,10 @@ export function draftFromEntry(entry: ImportPreviewEntry): CreateProblemDraftFor
 export function canAutoCreate(entry: ImportPreviewEntry): boolean {
   if (isUnavailable(entry)) return false
   if (entry.resolutionStatus !== 'explicit_reference') return false
-  if (entry.explicitProblemLinks.length !== 1) return false
-  if (isSharedReferenceEntry(entry)) return false
-  const link = entry.explicitProblemLinks[0]
+  const link = effectiveProblemLink(entry)
+  if (!link) return false
+  if (entry.explicitProblemLinks.length > 1 && !entry.recommendedLink) return false
+  if (sharedForSelectedLink(entry)) return false
   return formatSlugToTitle(slugFromProblemUrl(link.canonicalUrl)) !== null
 }
 
@@ -161,7 +181,7 @@ export function needsReview(entry: ImportPreviewEntry): boolean {
   if (isUnavailable(entry)) return false
   if (entry.resolutionStatus === 'existing_problem') return !entry.existingProblem
   if (entry.resolutionStatus === 'explicit_reference') {
-    return isSharedReferenceEntry(entry) || !canAutoCreate(entry)
+    return sharedForSelectedLink(entry) || !canAutoCreate(entry)
   }
   return true
 }
@@ -415,7 +435,11 @@ export function filterPreviewEntries(
       entry.position !== null ? String(entry.position) : '',
       entry.existingProblem?.title ?? '',
       suggestEntryTitle(entry).title,
-      ...entry.explicitProblemLinks.flatMap((link) => [link.canonicalUrl, link.originalUrl])
+      ...entry.explicitProblemLinks.flatMap((link) => [
+        link.canonicalUrl,
+        link.originalUrl,
+        formatSlugToTitle(slugFromProblemUrl(link.canonicalUrl)) ?? ''
+      ])
     ]
       .join(' ')
       .toLowerCase()

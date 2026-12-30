@@ -334,7 +334,7 @@ export function ImportDialog({
         ? 'Resync complete'
         : 'Import complete'
       : step === 'review' && preview
-        ? `Review ${isResync ? 'resync' : 'import'} — ${preview.playlist.title ?? preview.playlist.youtubePlaylistId}`
+        ? `Review ${isResync ? 'resync' : 'import'}`
         : step === 'loading'
           ? isResync
             ? 'Preparing resync'

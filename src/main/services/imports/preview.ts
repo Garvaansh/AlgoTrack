@@ -9,6 +9,7 @@ import { fetchPlaylist } from '../youtube/playlists'
 import type { YouTubeClientLike } from '../youtube/client'
 import { parseYouTubePlaylistUrl } from '../../../shared/youtube'
 import { matchPlaylistEntry } from './matcher'
+import { rankExplicitProblemLinks } from '../../../shared/problem-candidate'
 import { isRetainedApiDataExpired } from './retention'
 import { ImportPreviewStore } from './preview-store'
 import type { ProblemWithRelations } from '../../../shared/types/problem'
@@ -152,6 +153,26 @@ async function createPreviewFromRetrieval(args: PreviewBuildArgs): Promise<Impor
   const entries: ImportPreviewEntry[] = draftEntries.map(({ entry, entryId, match }) => {
     let resolutionStatus = match.status
     let existingProblem: ExistingProblemSummary | undefined
+    // Among several explicit links, a unique strong title-to-slug match may
+    // resolve an otherwise ambiguous entry to that single candidate. Local
+    // matches and conflicts are never overridden by title evidence.
+    let recommendedLink: ImportPreviewEntry['recommendedLink']
+    if (entry.explicitProblemLinks.length > 1) {
+      const ranking = rankExplicitProblemLinks(entry.originalTitle, entry.explicitProblemLinks)
+      if (ranking.recommendedUrl) {
+        recommendedLink = entry.explicitProblemLinks.find(
+          (link) => link.canonicalUrl === ranking.recommendedUrl
+        )
+        if (
+          resolutionStatus === 'ambiguous' &&
+          match.conflictReason === 'multiple_explicit_references' &&
+          match.referencedProblemIds.length === 0 &&
+          recommendedLink
+        ) {
+          resolutionStatus = 'explicit_reference'
+        }
+      }
+    }
     if (resolutionStatus === 'existing_problem') {
       const problem = match.existingProblemId ? problemMap.get(match.existingProblemId) : undefined
       if (problem) {
@@ -199,6 +220,7 @@ async function createPreviewFromRetrieval(args: PreviewBuildArgs): Promise<Impor
       unavailableReason: entry.unavailableReason,
       resolutionStatus,
       explicitProblemLinks: entry.explicitProblemLinks,
+      ...(recommendedLink ? { recommendedLink } : {}),
       ...(sharedReferences.length > 0 ? { sharedReferences } : {}),
       ...(existingProblem ? { existingProblem } : {}),
       ...(conflictDetails ? { conflictDetails } : {})
