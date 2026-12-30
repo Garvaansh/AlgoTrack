@@ -36,7 +36,7 @@ export async function previewCategoryDeletion(
                 )
                 AND NOT EXISTS (
                   SELECT 1 FROM playlist_entries pe
-                  WHERE pe.problem_id = cp.problem_id
+                  WHERE pe.problem_id = cp.problem_id AND pe.removed_at IS NULL
                 )
             )::int AS deletable_problems
      FROM categories c
@@ -93,7 +93,7 @@ export async function deleteCategory(input: DeleteCategoryData): Promise<Categor
              )
              AND NOT EXISTS (
                SELECT 1 FROM playlist_entries pe
-               WHERE pe.problem_id = cp.problem_id
+               WHERE pe.problem_id = cp.problem_id AND pe.removed_at IS NULL
              )
          )
          RETURNING p.id`,

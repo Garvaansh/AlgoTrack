@@ -57,20 +57,46 @@ export const importDecisionSchema = z.discriminatedUnion('action', [
   })
 ])
 
+/**
+ * Prepare an import. At least one destination must be selected:
+ * `savePlaylist` saves the playlist and complete membership; `importProblems`
+ * extracts coding problems (optionally into `categoryId`). A category is never
+ * required for a playlist-only import.
+ */
 export const prepareImportInputSchema = z
   .object({
-    categoryId: categoryIdSchema,
+    categoryId: categoryIdSchema.nullish().transform((value) => value ?? undefined),
     playlistUrl: youtubePlaylistUrlSchema.nullish().transform((value) => value ?? undefined),
-    playlistId: playlistIdSchema.nullish().transform((value) => value ?? undefined)
+    playlistId: playlistIdSchema.nullish().transform((value) => value ?? undefined),
+    savePlaylist: z
+      .boolean({ error: 'savePlaylist must be true or false.' })
+      .nullish()
+      .transform((value) => value ?? undefined),
+    importProblems: z
+      .boolean({ error: 'importProblems must be true or false.' })
+      .nullish()
+      .transform((value) => value ?? undefined)
   })
   .refine((value) => (value.playlistUrl !== undefined) !== (value.playlistId !== undefined), {
     message: 'Provide either a playlist URL or a saved playlist identifier.',
     path: ['playlistUrl']
   })
+  .transform((value) => {
+    // Legacy combined import when both destination flags are omitted.
+    const savePlaylist = value.savePlaylist ?? (value.importProblems === undefined ? true : false)
+    const importProblems =
+      value.importProblems ??
+      (value.savePlaylist === undefined ? value.categoryId !== undefined : false)
+    return { ...value, savePlaylist, importProblems }
+  })
+  .refine((value) => value.savePlaylist || value.importProblems, {
+    message: 'Choose a playlist, coding problems, or both.',
+    path: ['savePlaylist']
+  })
 
+/** Resync only refreshes a saved playlist. It never imports coding problems. */
 export const prepareResyncInputSchema = z.object({
-  playlistId: playlistIdSchema,
-  categoryId: categoryIdSchema
+  playlistId: playlistIdSchema
 })
 
 export const confirmImportInputSchema = z

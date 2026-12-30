@@ -73,7 +73,12 @@ export interface RemovedPlaylistSource {
 export interface ImportPreview {
   previewId: string
   mode: ImportMode
-  categoryId: string
+  /** True when confirmation saves the playlist and its complete video membership. */
+  savePlaylist: boolean
+  /** True when confirmation creates or reuses coding problems from selected entries. */
+  importProblems: boolean
+  /** Target category for imported problems. Null means no category or playlist-only. */
+  categoryId: string | null
   playlist: PlaylistReference
   fetchedAt: string
   expiresAt: string
@@ -86,8 +91,14 @@ export interface ImportPreview {
 }
 
 export interface ImportResult {
-  playlistId: string
-  categoryId: string
+  /** Local playlist row id. Null for a problem-only import. */
+  playlistId: string | null
+  /** Target category id for imported problems. Null for playlist-only imports. */
+  categoryId: string | null
+  /** True when this confirmation saved the playlist and complete membership. */
+  savedPlaylist: boolean
+  /** Playlist membership rows added or refreshed by this confirmation. */
+  savedPlaylistEntries: number
   /** Selected entries that were not skipped. */
   selectedEntries: number
   /** Unique canonical problems created by this confirmation. */

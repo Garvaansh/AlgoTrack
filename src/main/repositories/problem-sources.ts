@@ -1,6 +1,8 @@
 import { getPool, type Queryable } from '../db/connection'
 import type { TutorialSource } from '../../shared/types/problem'
 
+export type ProblemSourceOrigin = 'manual' | 'playlist' | 'youtube_import'
+
 export interface ProblemSourceRow {
   id: string
   problem_id: string
@@ -10,13 +12,14 @@ export interface ProblemSourceRow {
   position: number | null
   created_at: Date
   api_refreshed_at: Date | null
+  origin: ProblemSourceOrigin
 }
 
 export interface PlaylistProblemSourceRow extends ProblemSourceRow {
   problem_title: string
 }
 
-export const PROBLEM_SOURCE_COLUMNS = `id, problem_id, playlist_id, youtube_video_id, video_url, position, created_at, api_refreshed_at`
+export const PROBLEM_SOURCE_COLUMNS = `id, problem_id, playlist_id, youtube_video_id, video_url, position, created_at, api_refreshed_at, origin`
 
 export function mapProblemSourceRow(row: ProblemSourceRow): TutorialSource {
   return {
@@ -67,7 +70,7 @@ export async function findManualSourceConflict(
     `SELECT ${PROBLEM_SOURCE_COLUMNS}
      FROM problem_sources
      WHERE problem_id = $1
-       AND playlist_id IS NULL
+       AND origin = 'manual'
        AND (video_url = $2 OR ($3::text IS NOT NULL AND youtube_video_id = $3))
        AND ($4::uuid IS NULL OR id <> $4)
      ORDER BY created_at ASC
@@ -84,8 +87,8 @@ export async function insertManualProblemSource(
   db: Queryable = getPool()
 ): Promise<ProblemSourceRow> {
   const result = await db.query<ProblemSourceRow>(
-    `INSERT INTO problem_sources (problem_id, playlist_id, youtube_video_id, video_url)
-     VALUES ($1, NULL, $2, $3)
+    `INSERT INTO problem_sources (problem_id, playlist_id, youtube_video_id, video_url, origin)
+     VALUES ($1, NULL, $2, $3, 'manual')
      RETURNING ${PROBLEM_SOURCE_COLUMNS}`,
     [problemId, youtubeVideoId, videoUrl]
   )
@@ -101,7 +104,7 @@ export async function updateManualProblemSourceRow(
   const result = await db.query<ProblemSourceRow>(
     `UPDATE problem_sources
      SET video_url = $2, youtube_video_id = $3
-     WHERE id = $1 AND playlist_id IS NULL
+     WHERE id = $1 AND origin = 'manual'
      RETURNING ${PROBLEM_SOURCE_COLUMNS}`,
     [sourceId, videoUrl, youtubeVideoId]
   )
@@ -113,8 +116,65 @@ export async function deleteManualProblemSourceRow(
   db: Queryable = getPool()
 ): Promise<boolean> {
   const result = await db.query<{ id: string }>(
-    'DELETE FROM problem_sources WHERE id = $1 AND playlist_id IS NULL RETURNING id',
+    "DELETE FROM problem_sources WHERE id = $1 AND origin = 'manual' RETURNING id",
     [sourceId]
+  )
+  return result.rows.length > 0
+}
+
+/** Find the single problem-only imported source for a problem video. */
+export async function findYouTubeImportSource(
+  problemId: string,
+  videoId: string,
+  db: Queryable = getPool()
+): Promise<ProblemSourceRow | null> {
+  const result = await db.query<ProblemSourceRow>(
+    `SELECT ${PROBLEM_SOURCE_COLUMNS}
+     FROM problem_sources
+     WHERE problem_id = $1 AND origin = 'youtube_import' AND youtube_video_id = $2
+     LIMIT 1`,
+    [problemId, videoId]
+  )
+  return result.rows[0] ?? null
+}
+
+export interface YouTubeImportSourceInsert {
+  problemId: string
+  youtubeVideoId: string
+  videoUrl: string
+  apiRefreshedAt: Date
+}
+
+/** Insert a problem-only imported tutorial source. Expires after the 30-day window. */
+export async function insertYouTubeImportSource(
+  input: YouTubeImportSourceInsert,
+  db: Queryable = getPool()
+): Promise<ProblemSourceRow | null> {
+  const result = await db.query<ProblemSourceRow>(
+    `INSERT INTO problem_sources
+       (problem_id, playlist_id, youtube_video_id, video_url, api_refreshed_at, origin)
+     VALUES ($1, NULL, $2, $3, $4, 'youtube_import')
+     ON CONFLICT (problem_id, youtube_video_id)
+       WHERE origin = 'youtube_import' AND youtube_video_id IS NOT NULL
+       DO NOTHING
+     RETURNING ${PROBLEM_SOURCE_COLUMNS}`,
+    [input.problemId, input.youtubeVideoId, input.videoUrl, input.apiRefreshedAt]
+  )
+  return result.rows[0] ?? null
+}
+
+export async function updateYouTubeImportSourceRefreshedAt(
+  sourceId: string,
+  videoUrl: string,
+  refreshedAt: Date,
+  db: Queryable = getPool()
+): Promise<boolean> {
+  const result = await db.query<{ id: string }>(
+    `UPDATE problem_sources
+     SET api_refreshed_at = $3, video_url = $2
+     WHERE id = $1 AND origin = 'youtube_import'
+     RETURNING id`,
+    [sourceId, videoUrl, refreshedAt]
   )
   return result.rows.length > 0
 }
@@ -151,8 +211,8 @@ export async function insertPlaylistProblemSource(
 ): Promise<ProblemSourceRow | null> {
   const result = await db.query<ProblemSourceRow>(
     `INSERT INTO problem_sources
-       (problem_id, playlist_id, youtube_video_id, video_url, position, api_refreshed_at)
-     VALUES ($1, $2, $3, $4, $5, $6)
+       (problem_id, playlist_id, youtube_video_id, video_url, position, api_refreshed_at, origin)
+     VALUES ($1, $2, $3, $4, $5, $6, 'playlist')
      ON CONFLICT (playlist_id, youtube_video_id)
        WHERE playlist_id IS NOT NULL AND youtube_video_id IS NOT NULL
        DO NOTHING
@@ -182,7 +242,7 @@ export async function updatePlaylistSourceRefreshedAt(
   const result = await db.query<{ id: string }>(
     `UPDATE problem_sources
      SET api_refreshed_at = $2, position = COALESCE($3, position)
-     WHERE id = $1 AND playlist_id IS NOT NULL
+     WHERE id = $1 AND origin = 'playlist'
      RETURNING id`,
     [sourceId, refreshedAt, position]
   )
@@ -236,7 +296,7 @@ export async function deleteExpiredPlaylistSources(
 ): Promise<number> {
   const result = await db.query(
     `DELETE FROM problem_sources
-     WHERE playlist_id IS NOT NULL
+     WHERE origin IN ('playlist', 'youtube_import')
        AND (api_refreshed_at IS NULL OR api_refreshed_at < $1)`,
     [cutoff]
   )

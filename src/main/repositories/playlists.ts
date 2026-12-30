@@ -323,9 +323,11 @@ export interface PlaylistEntrySyncItem {
 
 /**
  * Update complete playlist membership for one playlist inside a transaction.
- * Rows are keyed by video id (then by position when API metadata had expired).
- * Local study state (is_watched) is preserved. Entries whose video left the
- * playlist are marked removed and their API-derived fields are cleared.
+ * Rows are matched only by a valid retained video id. Position alone is never
+ * used as identity, because playlist order can change. Local study state
+ * (is_watched) stays on the matched row. Entries that cannot be matched safely,
+ * including expired entries without a video id, are marked removed and keep
+ * their local study state unassociated instead of transferring it.
  */
 export async function syncPlaylistEntries(
   playlistId: string,
@@ -350,19 +352,10 @@ export async function syncPlaylistEntries(
     const sameVideo = existing.filter(
       (row) => !used.has(row.id) && row.youtube_video_id === item.videoId
     )
-    let match: PlaylistEntryRow | null =
+    // Only a valid retained video id proves identity. Expired rows have no
+    // video id, so their watched state is never moved to another video.
+    const match: PlaylistEntryRow | null =
       sameVideo[occurrence] ?? sameVideo[sameVideo.length - 1] ?? null
-    if (!match) {
-      // Recovery after retention cleanup: match an expired row by position.
-      const expiredAtPosition = existing.find(
-        (row) =>
-          !used.has(row.id) &&
-          row.youtube_video_id === null &&
-          row.position === item.position &&
-          (row.problem_id === null || item.problemId === null || row.problem_id === item.problemId)
-      )
-      match = expiredAtPosition ?? null
-    }
 
     if (match) {
       used.add(match.id)

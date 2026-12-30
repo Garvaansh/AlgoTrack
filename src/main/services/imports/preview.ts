@@ -32,7 +32,9 @@ export interface PreviewContextEntry {
 /** Trusted main-process context for one preview. Never supplied by the renderer. */
 export interface PreviewContext {
   mode: ImportMode
-  categoryId: string
+  savePlaylist: boolean
+  importProblems: boolean
+  categoryId: string | null
   youtubePlaylistId: string
   playlistUrl: string
   title: string | null
@@ -93,7 +95,9 @@ function computeRemovedSources(
 
 interface PreviewBuildArgs {
   mode: ImportMode
-  categoryId: string
+  savePlaylist: boolean
+  importProblems: boolean
+  categoryId: string | null
   retrieval: YouTubePlaylistResult
   existingPlaylist: playlistsRepo.PlaylistRecord | null
   db: Queryable
@@ -102,7 +106,8 @@ interface PreviewBuildArgs {
 
 /** Read-only preview construction. Does not mutate the database. */
 async function createPreviewFromRetrieval(args: PreviewBuildArgs): Promise<ImportPreview> {
-  const { mode, categoryId, retrieval, existingPlaylist, db, now } = args
+  const { mode, savePlaylist, importProblems, categoryId, retrieval, existingPlaylist, db, now } =
+    args
 
   const existingSourceRows = existingPlaylist
     ? await sourcesRepo.listPlaylistProblemSources(existingPlaylist.id, db)
@@ -122,7 +127,20 @@ async function createPreviewFromRetrieval(args: PreviewBuildArgs): Promise<Impor
 
   for (const entry of retrieval.items) {
     const entryId = randomUUID()
-    const match = await matchPlaylistEntry(entry, existingPlaylist?.id ?? null, db, now)
+    // Playlist-only previews do not need problem matching or title review.
+    const match = importProblems
+      ? await matchPlaylistEntry(entry, existingPlaylist?.id ?? null, db, now)
+      : {
+          status:
+            entry.availability === 'unavailable'
+              ? ('unavailable' as const)
+              : ('unresolved' as const),
+          existingProblemId: null,
+          conflictReason: null,
+          conflictFields: [],
+          existingSourceProblemId: null,
+          referencedProblemIds: []
+        }
     contextEntries.push({ entryId, source: entry })
     draftEntries.push({ entry, entryId, match })
   }
@@ -157,7 +175,7 @@ async function createPreviewFromRetrieval(args: PreviewBuildArgs): Promise<Impor
     // resolve an otherwise ambiguous entry to that single candidate. Local
     // matches and conflicts are never overridden by title evidence.
     let recommendedLink: ImportPreviewEntry['recommendedLink']
-    if (entry.explicitProblemLinks.length > 1) {
+    if (importProblems && entry.explicitProblemLinks.length > 1) {
       const ranking = rankExplicitProblemLinks(entry.originalTitle, entry.explicitProblemLinks)
       if (ranking.recommendedUrl) {
         recommendedLink = entry.explicitProblemLinks.find(
@@ -229,6 +247,8 @@ async function createPreviewFromRetrieval(args: PreviewBuildArgs): Promise<Impor
 
   const previewData: Omit<ImportPreview, 'previewId' | 'expiresAt'> = {
     mode,
+    savePlaylist,
+    importProblems,
     categoryId,
     playlist: {
       id: existingPlaylist?.id ?? null,
@@ -246,6 +266,8 @@ async function createPreviewFromRetrieval(args: PreviewBuildArgs): Promise<Impor
 
   const context: PreviewContext = {
     mode,
+    savePlaylist,
+    importProblems,
     categoryId,
     youtubePlaylistId: retrieval.playlistId,
     playlistUrl: retrieval.playlistUrl,
@@ -270,8 +292,10 @@ export async function prepareImport(
   const nowFn = options.now ?? (() => new Date())
   const db = options.db ?? getPool()
 
-  if (!(await categoriesRepo.categoryExists(input.categoryId, db))) {
-    throw new AppError('NOT_FOUND', 'Category not found.')
+  if (input.importProblems && input.categoryId) {
+    if (!(await categoriesRepo.categoryExists(input.categoryId, db))) {
+      throw new AppError('NOT_FOUND', 'Category not found.')
+    }
   }
 
   let existingPlaylist: playlistsRepo.PlaylistRecord | null
@@ -300,7 +324,9 @@ export async function prepareImport(
 
   return createPreviewFromRetrieval({
     mode: 'import',
-    categoryId: input.categoryId,
+    savePlaylist: input.savePlaylist,
+    importProblems: input.importProblems,
+    categoryId: input.importProblems ? (input.categoryId ?? null) : null,
     retrieval,
     existingPlaylist,
     db,
@@ -309,7 +335,9 @@ export async function prepareImport(
 }
 
 /**
- * Prepare a resync preview for a saved playlist and one target category.
+ * Prepare a resync preview for a saved playlist.
+ * Resync refreshes playlist membership and metadata only. It never imports
+ * coding problems or requires a category.
  * Read-only: no database rows are inserted, updated, or deleted.
  */
 export async function preparePlaylistResync(
@@ -319,9 +347,6 @@ export async function preparePlaylistResync(
   const nowFn = options.now ?? (() => new Date())
   const db = options.db ?? getPool()
 
-  if (!(await categoriesRepo.categoryExists(input.categoryId, db))) {
-    throw new AppError('NOT_FOUND', 'Category not found.')
-  }
   const playlist = await playlistsRepo.getPlaylistById(input.playlistId, db)
   if (!playlist) {
     throw new AppError('NOT_FOUND', 'Playlist not found.')
@@ -335,7 +360,9 @@ export async function preparePlaylistResync(
 
   return createPreviewFromRetrieval({
     mode: 'resync',
-    categoryId: input.categoryId,
+    savePlaylist: true,
+    importProblems: false,
+    categoryId: null,
     retrieval,
     existingPlaylist: playlist,
     db,
