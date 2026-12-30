@@ -237,7 +237,12 @@ export function CommandPalette({ onClose }: { onClose: () => void }): React.JSX.
           Esc
         </kbd>
       </div>
-      <div ref={listRef} className="max-h-[min(460px,62vh)] overflow-y-auto p-1.5" role="listbox" aria-label="Quick search results">
+      <div
+        ref={listRef}
+        className="max-h-[min(460px,62vh)] overflow-y-auto p-1.5"
+        role="listbox"
+        aria-label="Quick search results"
+      >
         {items.length === 0 && !problemsLoading && (
           <p className="px-2.5 py-6 text-center text-xs text-muted-foreground">
             {trimmed(query) ? `No results for "${query.trim()}".` : 'No results.'}
@@ -279,7 +284,10 @@ export function CommandPalette({ onClose }: { onClose: () => void }): React.JSX.
           )
         })}
         {problemsLoading && (
-          <p role="status" className="flex items-center gap-2 px-2.5 py-2 text-[11px] text-muted-foreground">
+          <p
+            role="status"
+            className="flex items-center gap-2 px-2.5 py-2 text-[11px] text-muted-foreground"
+          >
             <Loader2 className="size-3 animate-spin" aria-hidden="true" />
             Searching problems...
           </p>

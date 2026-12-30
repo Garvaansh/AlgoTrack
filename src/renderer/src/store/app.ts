@@ -9,6 +9,14 @@ import type {
 } from '@shared/types/problem'
 import type { PlaylistSummary } from '@shared/types/playlist'
 import { unexpectedError, type UiError } from '@/lib/errors'
+import {
+  SIDEBAR_STORAGE_KEY,
+  popHistory,
+  pushHistory,
+  readBooleanPreference,
+  writeBooleanPreference,
+  type NavLocation
+} from '@/lib/navigation'
 
 export type Page = 'dashboard' | 'problems' | 'categories' | 'playlists' | 'settings'
 
@@ -55,6 +63,8 @@ interface AppState {
 
   page: Page
   selectedCategoryId: string | null
+  history: NavLocation[]
+  sidebarExpanded: boolean
   filters: ProblemFiltersState
   searchFocusTick: number
 
@@ -88,6 +98,9 @@ interface AppState {
   refreshPlaylists: () => Promise<void>
   refreshCore: () => Promise<void>
   navigate: (page: Page) => void
+  goBack: () => void
+  toggleSidebar: () => void
+  setSidebarExpanded: (expanded: boolean) => void
   selectCategory: (categoryId: string | null) => void
   setFilters: (patch: Partial<ProblemFiltersState>) => void
   clearFilters: () => void
@@ -108,6 +121,14 @@ const PAGE_STORAGE_KEY = 'algotrack.page'
 const CATEGORY_STORAGE_KEY = 'algotrack.selectedCategoryId'
 
 const PAGES: Page[] = ['dashboard', 'problems', 'categories', 'playlists', 'settings']
+
+function getStorage(): Storage | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
 
 function readStoredPage(): Page | null {
   try {
@@ -156,6 +177,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   page: 'dashboard',
   selectedCategoryId: null,
+  history: [],
+  sidebarExpanded: readBooleanPreference(getStorage(), SIDEBAR_STORAGE_KEY, true),
   filters: { search: '', platform: '', difficulty: '', status: 'all' },
   searchFocusTick: 0,
 
@@ -227,6 +250,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       page: savedPage ?? 'dashboard',
       selectedCategoryId: validCategoryId,
+      history: [],
       bootstrapping: false
     })
   },
@@ -270,14 +294,21 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (seq !== categoriesSeq) return
       if (response.ok) {
         const selected = get().selectedCategoryId
-        const stillExists = selected ? response.data.some((category) => category.id === selected) : true
+        const stillExists = selected
+          ? response.data.some((category) => category.id === selected)
+          : true
         if (!stillExists) storeCategoryId(null)
-        set({
+        set((state) => ({
           categories: response.data,
           categoriesError: null,
           categoriesLoading: false,
-          ...(stillExists ? {} : { selectedCategoryId: null })
-        })
+          ...(stillExists
+            ? {}
+            : {
+                selectedCategoryId: null,
+                history: state.history.filter((entry) => entry.categoryId !== selected)
+              })
+        }))
       } else {
         set({ categoriesError: response.error.message, categoriesLoading: false })
       }
@@ -327,23 +358,72 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   navigate: (page) => {
-    set({ page })
+    const state = get()
+    if (state.page === page) return
+    const current: NavLocation = { page: state.page, categoryId: state.selectedCategoryId }
+    set({
+      history: pushHistory(state.history, current, { page, categoryId: state.selectedCategoryId }),
+      page
+    })
     storePage(page)
   },
 
+  goBack: () => {
+    const state = get()
+    const validIds = new Set(state.categories.map((category) => category.id))
+    const popped = popHistory(state.history, validIds)
+    if (!popped.location) return
+    set({ history: popped.remaining, page: popped.location.page })
+    storePage(popped.location.page)
+    if (popped.location.page === 'problems') {
+      set({ selectedCategoryId: popped.location.categoryId })
+      storeCategoryId(popped.location.categoryId)
+    }
+  },
+
+  toggleSidebar: () => {
+    const next = !get().sidebarExpanded
+    writeBooleanPreference(getStorage(), SIDEBAR_STORAGE_KEY, next)
+    set({ sidebarExpanded: next })
+  },
+
+  setSidebarExpanded: (expanded) => {
+    writeBooleanPreference(getStorage(), SIDEBAR_STORAGE_KEY, expanded)
+    set({ sidebarExpanded: expanded })
+  },
+
   selectCategory: (categoryId) => {
-    set({ selectedCategoryId: categoryId, page: 'problems' })
+    const state = get()
+    const current: NavLocation = { page: state.page, categoryId: state.selectedCategoryId }
+    const next: NavLocation = { page: 'problems', categoryId }
+    if (current.page === next.page && current.categoryId === next.categoryId) return
+    set({
+      history: pushHistory(state.history, current, next),
+      selectedCategoryId: categoryId,
+      page: 'problems'
+    })
     storePage('problems')
     storeCategoryId(categoryId)
   },
 
   setFilters: (patch) => set((state) => ({ filters: { ...state.filters, ...patch } })),
 
-  clearFilters: () =>
-    set({ filters: { search: '', platform: '', difficulty: '', status: 'all' } }),
+  clearFilters: () => set({ filters: { search: '', platform: '', difficulty: '', status: 'all' } }),
 
   focusProblemSearch: () => {
-    set((state) => ({ page: 'problems', searchFocusTick: state.searchFocusTick + 1 }))
+    const state = get()
+    set({
+      history:
+        state.page === 'problems'
+          ? state.history
+          : pushHistory(
+              state.history,
+              { page: state.page, categoryId: state.selectedCategoryId },
+              { page: 'problems', categoryId: state.selectedCategoryId }
+            ),
+      page: 'problems',
+      searchFocusTick: state.searchFocusTick + 1
+    })
     storePage('problems')
   },
 

@@ -29,7 +29,10 @@ export function CategoryCombobox(): React.JSX.Element {
   }, [categories, query])
 
   const options = useMemo(
-    () => [{ id: null as string | null, label: 'All Problems' }, ...filtered.map((category) => ({ id: category.id, label: category.name }))],
+    () => [
+      { id: null as string | null, label: 'All Problems' },
+      ...filtered.map((category) => ({ id: category.id, label: category.name }))
+    ],
     [filtered]
   )
 
@@ -119,7 +122,9 @@ export function CategoryCombobox(): React.JSX.Element {
               aria-expanded="true"
               aria-controls={listId}
               aria-autocomplete="list"
-              aria-activedescendant={options[activeIndex] ? `${listId}-option-${activeIndex}` : undefined}
+              aria-activedescendant={
+                options[activeIndex] ? `${listId}-option-${activeIndex}` : undefined
+              }
               aria-label="Search categories"
               value={query}
               onChange={(event) => {
@@ -131,7 +136,13 @@ export function CategoryCombobox(): React.JSX.Element {
               className="h-6 w-full bg-transparent text-[13px] text-foreground outline-none placeholder:text-subtle-foreground"
             />
           </div>
-          <div ref={listRef} id={listId} role="listbox" aria-label="Categories" className="max-h-72 overflow-y-auto p-1">
+          <div
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            aria-label="Categories"
+            className="max-h-72 overflow-y-auto p-1"
+          >
             {options.map((option, index) => {
               const category = option.id ? categories.find((item) => item.id === option.id) : null
               const isSelected =
@@ -152,7 +163,9 @@ export function CategoryCombobox(): React.JSX.Element {
                   )}
                 >
                   <span className="flex items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate font-medium text-foreground">{option.label}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+                      {option.label}
+                    </span>
                     {category && (
                       <span className="shrink-0 text-[11px] text-muted-foreground">
                         {category.progress.solved}/{category.progress.total} ·{' '}
@@ -164,7 +177,9 @@ export function CategoryCombobox(): React.JSX.Element {
                         {stats.solved}/{stats.total} · {stats.completionPercentage}%
                       </span>
                     )}
-                    {isSelected && <Check className="size-3.5 shrink-0 text-foreground" aria-hidden="true" />}
+                    {isSelected && (
+                      <Check className="size-3.5 shrink-0 text-foreground" aria-hidden="true" />
+                    )}
                   </span>
                   {category && (
                     <ProgressBar

@@ -17,7 +17,7 @@ export function ConnectivityScreen(): React.JSX.Element {
           <Database className="size-3.5" aria-hidden="true" />
           AlgoTrack
         </div>
-        <h1 className="text-base font-semibold">
+        <h1 className="text-[15px] font-semibold">
           {checking ? 'Connecting to PostgreSQL' : 'Database unavailable'}
         </h1>
 
@@ -30,7 +30,7 @@ export function ConnectivityScreen(): React.JSX.Element {
           <>
             <div
               role="alert"
-              className="mt-3 flex items-start gap-2 rounded-md border border-destructive bg-[color-mix(in_srgb,var(--palette-accent)_28%,transparent)] px-3 py-2 text-xs"
+              className="mt-3 flex items-start gap-2 rounded-md border border-destructive bg-destructive/15 px-3 py-2 text-xs"
             >
               <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <p className="text-foreground">{dbStatus.message}</p>
@@ -41,17 +41,19 @@ export function ConnectivityScreen(): React.JSX.Element {
               <ul className="mt-1.5 list-disc space-y-1 pl-4">
                 <li>PostgreSQL is running on this computer.</li>
                 <li>
-                  The <span className="font-mono text-[11px] text-foreground">.env</span> file has the
-                  correct host, port, database name, user, and password.
+                  The <span className="font-mono text-[11px] text-foreground">.env</span> file has
+                  the correct host, port, database name, user, and password.
                 </li>
                 <li>
                   The database exists. Create it once with{' '}
-                  <span className="font-mono text-[11px] text-foreground">CREATE DATABASE algotrack;</span>
+                  <span className="font-mono text-[11px] text-foreground">
+                    CREATE DATABASE algotrack;
+                  </span>
                 </li>
                 <li>
                   Migrations are applied. Run{' '}
-                  <span className="font-mono text-[11px] text-foreground">npm run db:migrate</span> in
-                  the project folder.
+                  <span className="font-mono text-[11px] text-foreground">npm run db:migrate</span>{' '}
+                  in the project folder.
                 </li>
               </ul>
             </div>

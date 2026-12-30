@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { ListVideo, Plus, Search } from 'lucide-react'
+import { ArrowLeft, ListVideo, Plus, Search } from 'lucide-react'
 import { useAppStore, type Page } from '@/store/app'
-import { NavRail } from './NavRail'
+import { Sidebar } from './Sidebar'
 import { StatusBar } from './StatusBar'
 import { CategoryCombobox } from './CategoryCombobox'
 import { Button } from '@/components/ui/button'
+import { Tooltip } from '@/components/ui/primitives'
 import { CommandPalette } from '@/components/common/CommandPalette'
 import { Toasts } from '@/components/common/Toasts'
 import { Dashboard } from '@/pages/Dashboard'
@@ -16,6 +17,8 @@ import { ProblemFormDialog } from '@/components/problems/ProblemFormDialog'
 import { TutorialsDialog } from '@/components/problems/TutorialsDialog'
 import { CategoryFormDialog } from '@/components/categories/CategoryFormDialog'
 import { ImportDialog } from '@/components/imports/ImportDialog'
+import { buildBreadcrumbs } from '@/lib/navigation'
+import { cn } from '@/lib/utils'
 
 const PAGE_LABELS: Record<Page, string> = {
   dashboard: 'Dashboard',
@@ -28,6 +31,12 @@ const PAGE_LABELS: Record<Page, string> = {
 export function AppShell(): React.JSX.Element {
   const page = useAppStore((state) => state.page)
   const selectedCategoryId = useAppStore((state) => state.selectedCategoryId)
+  const categories = useAppStore((state) => state.categories)
+  const historyLength = useAppStore((state) => state.history.length)
+  const sidebarExpanded = useAppStore((state) => state.sidebarExpanded)
+  const goBack = useAppStore((state) => state.goBack)
+  const navigate = useAppStore((state) => state.navigate)
+  const selectCategory = useAppStore((state) => state.selectCategory)
   const problemDialog = useAppStore((state) => state.problemDialog)
   const categoryDialog = useAppStore((state) => state.categoryDialog)
   const importDialog = useAppStore((state) => state.importDialog)
@@ -44,9 +53,9 @@ export function AppShell(): React.JSX.Element {
       const state = useAppStore.getState()
       const dialogOpen = Boolean(
         state.problemDialog ||
-          state.categoryDialog ||
-          state.importDialog ||
-          state.tutorialsDialogProblem
+        state.categoryDialog ||
+        state.importDialog ||
+        state.tutorialsDialogProblem
       )
 
       if (key === 'k') {
@@ -70,28 +79,93 @@ export function AppShell(): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [paletteOpen])
 
+  const selectedCategory = categories.find((category) => category.id === selectedCategoryId) ?? null
+  const crumbs = buildBreadcrumbs(
+    page,
+    selectedCategory ? { id: selectedCategory.id, name: selectedCategory.name } : null
+  )
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
       <div className="flex min-h-0 flex-1">
-        <NavRail />
+        <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-[color-mix(in_srgb,var(--palette-surface)_55%,var(--palette-background))] px-3">
+          <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-toolbar px-3">
             <div className="flex min-w-0 items-center gap-2">
-              <CategoryCombobox />
-              <span className="hidden truncate text-[11px] text-muted-foreground xl:inline">
-                / {PAGE_LABELS[page]}
-              </span>
+              {historyLength > 0 && (
+                <Tooltip content="Back" side="bottom">
+                  <button
+                    type="button"
+                    aria-label="Go back"
+                    onClick={goBack}
+                    className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+                  >
+                    <ArrowLeft className="size-4" aria-hidden="true" />
+                  </button>
+                </Tooltip>
+              )}
+              <nav aria-label="Breadcrumb" className="min-w-0">
+                <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
+                  {crumbs.map((crumb, index) => {
+                    const isLast = index === crumbs.length - 1
+                    return (
+                      <li
+                        key={`${crumb.label}-${index}`}
+                        className="flex min-w-0 items-center gap-1.5"
+                      >
+                        {index > 0 && (
+                          <span className="text-subtle-foreground" aria-hidden="true">
+                            /
+                          </span>
+                        )}
+                        {crumb.target && !isLast ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (crumb.target?.page === 'problems') {
+                                selectCategory(crumb.target.categoryId)
+                              } else if (crumb.target) {
+                                navigate(crumb.target.page)
+                              }
+                            }}
+                            className="min-w-0 cursor-pointer truncate text-muted-foreground transition-colors hover:text-foreground"
+                          >
+                            {crumb.label}
+                          </button>
+                        ) : (
+                          <span
+                            aria-current={isLast ? 'page' : undefined}
+                            className={cn(
+                              'min-w-0 truncate',
+                              isLast ? 'font-medium text-foreground' : 'text-muted-foreground'
+                            )}
+                          >
+                            {crumb.label}
+                          </span>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ol>
+              </nav>
+              {!sidebarExpanded && page === 'problems' && (
+                <>
+                  <span className="text-subtle-foreground" aria-hidden="true">
+                    ·
+                  </span>
+                  <CategoryCombobox />
+                </>
+              )}
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
                 aria-label="Open quick search (Ctrl+K)"
-                className="hidden h-8 cursor-pointer items-center gap-2 rounded-md border border-border-subtle bg-input px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary hover:text-foreground md:flex"
+                className="hidden h-8 cursor-pointer items-center gap-2 rounded-md border border-border-subtle bg-input px-2.5 text-xs text-muted-foreground transition-colors hover:border-border hover:text-foreground md:flex"
               >
                 <Search className="size-3.5" aria-hidden="true" />
-                <span className="hidden lg:inline">Search problems, categories...</span>
-                <span className="lg:hidden">Search</span>
+                <span className="hidden lg:inline">Search</span>
                 <kbd className="rounded border border-border px-1 py-0.5 font-mono text-[10px]">
                   Ctrl K
                 </kbd>
@@ -108,18 +182,19 @@ export function AppShell(): React.JSX.Element {
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() =>
-                  openImportDialog({ mode: 'import', categoryId: selectedCategoryId })
-                }
+                onClick={() => openImportDialog({ mode: 'import', categoryId: selectedCategoryId })}
+                aria-label="Import playlist"
               >
                 <ListVideo className="size-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Import playlist</span>
-                <span className="sr-only sm:hidden">Import playlist</span>
               </Button>
             </div>
           </header>
 
-          <main className="min-h-0 flex-1 overflow-y-auto" aria-label={`${PAGE_LABELS[page]} workspace`}>
+          <main
+            className="min-h-0 flex-1 overflow-y-auto"
+            aria-label={`${PAGE_LABELS[page]} workspace`}
+          >
             {page === 'dashboard' && <Dashboard />}
             {page === 'problems' && <Problems />}
             {page === 'categories' && <Categories />}
@@ -131,9 +206,7 @@ export function AppShell(): React.JSX.Element {
       <StatusBar />
 
       {problemDialog && (
-        <ProblemFormDialog
-          key={`${problemDialog.mode}-${problemDialog.problem?.id ?? 'new'}`}
-        />
+        <ProblemFormDialog key={`${problemDialog.mode}-${problemDialog.problem?.id ?? 'new'}`} />
       )}
       {categoryDialog && (
         <CategoryFormDialog
@@ -146,9 +219,7 @@ export function AppShell(): React.JSX.Element {
           initial={importDialog}
         />
       )}
-      {tutorialsDialogProblem && (
-        <TutorialsDialog key={tutorialsDialogProblem.id} />
-      )}
+      {tutorialsDialogProblem && <TutorialsDialog key={tutorialsDialogProblem.id} />}
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
       <Toasts />
     </div>

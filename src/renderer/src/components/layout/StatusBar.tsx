@@ -16,15 +16,15 @@ export function StatusBar(): React.JSX.Element {
 
   const youtubeLabel =
     youtubeConfigured === null
-      ? 'YouTube API: status unknown'
+      ? 'YouTube: unknown'
       : youtubeConfigured
-        ? 'YouTube API: configured (not verified)'
-        : 'YouTube API: not configured'
+        ? 'YouTube: configured'
+        : 'YouTube: not configured'
 
   return (
     <footer
       aria-label="Application status"
-      className="flex h-6 shrink-0 items-center justify-between gap-3 border-t border-border-subtle bg-[color-mix(in_srgb,var(--palette-surface)_45%,var(--palette-background))] px-3 text-[11px] text-muted-foreground"
+      className="flex h-6 shrink-0 items-center justify-between gap-3 border-t border-border-subtle bg-sidebar px-3 text-[11px] text-muted-foreground"
     >
       <div className="flex min-w-0 items-center gap-3">
         <span className="flex shrink-0 items-center gap-1.5" title={dbStatus.message}>
@@ -36,18 +36,20 @@ export function StatusBar(): React.JSX.Element {
             <AlertCircle className="size-3" aria-hidden="true" />
           )}
           <Database className="size-3" aria-hidden="true" />
-          <span className={cn(dbStatus.state === 'disconnected' && 'text-foreground')}>{dbLabel}</span>
+          <span className={cn(dbStatus.state === 'disconnected' && 'text-foreground')}>
+            {dbLabel}
+          </span>
         </span>
         <span className="hidden h-3 w-px bg-border-subtle sm:block" aria-hidden="true" />
-        <span className="hidden min-w-0 items-center gap-1.5 truncate sm:flex" title="Configuration status only; use Settings to test the connection.">
+        <span
+          className="hidden min-w-0 items-center gap-1.5 truncate sm:flex"
+          title="Configuration status only. Use Settings to test the connection."
+        >
           <ListVideo className="size-3 shrink-0" aria-hidden="true" />
           <span className="truncate">{youtubeLabel}</span>
         </span>
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        <span className="hidden font-mono text-[10px] text-subtle-foreground md:inline">
-          Ctrl+K quick search
-        </span>
         <span className="font-mono text-[10px] text-subtle-foreground">
           AlgoTrack {appVersion || '0.1.0'}
         </span>
