@@ -8,17 +8,25 @@ import type {
   ProblemWithRelations
 } from '@shared/types/problem'
 import type { PlaylistSummary } from '@shared/types/playlist'
+import {
+  buildWatchUrl,
+  normalizeYouTubeVideoId,
+  parseYouTubeVideoUrl
+} from '../../../shared/youtube-video'
 import { unexpectedError, type UiError } from '@/lib/errors'
 import {
   SIDEBAR_STORAGE_KEY,
+  locationsEqual,
+  pageLocation,
   popHistory,
   pushHistory,
   readBooleanPreference,
   writeBooleanPreference,
-  type NavLocation
+  type NavLocation,
+  type StudyLocation
 } from '@/lib/navigation'
 
-export type Page = 'dashboard' | 'problems' | 'categories' | 'playlists' | 'settings'
+export type Page = 'dashboard' | 'problems' | 'categories' | 'playlists' | 'settings' | 'study'
 
 export interface ProblemFiltersState {
   search: string
@@ -55,14 +63,27 @@ export interface ToastItem {
   tone: 'info' | 'error'
 }
 
+export interface TutorialOpenInput {
+  videoUrl?: string | null
+  videoId?: string | null
+  title: string
+  problemId?: string | null
+  problemTitle?: string | null
+  playlistId?: string | null
+  entryId?: string | null
+}
+
 interface AppState {
   bootstrapping: boolean
   dbStatus: DbStatus
   appVersion: string
   youtubeConfigured: boolean | null
+  embeddedPlayback: boolean
 
   page: Page
   selectedCategoryId: string | null
+  selectedPlaylistId: string | null
+  study: StudyLocation | null
   history: NavLocation[]
   sidebarExpanded: boolean
   filters: ProblemFiltersState
@@ -93,11 +114,16 @@ interface AppState {
   initialize: () => Promise<void>
   testDatabase: () => Promise<{ connected: boolean; message: string }>
   refreshYouTubeStatus: () => Promise<void>
+  refreshPreferences: () => Promise<void>
+  setEmbeddedPlayback: (enabled: boolean) => Promise<boolean>
   refreshCategories: () => Promise<void>
   refreshStats: () => Promise<void>
   refreshPlaylists: () => Promise<void>
   refreshCore: () => Promise<void>
-  navigate: (page: Page) => void
+  navigate: (page: Exclude<Page, 'study'>) => void
+  openPlaylist: (playlistId: string) => void
+  openStudy: (location: StudyLocation) => void
+  openTutorial: (input: TutorialOpenInput) => Promise<void>
   goBack: () => void
   toggleSidebar: () => void
   setSidebarExpanded: (expanded: boolean) => void
@@ -130,10 +156,10 @@ function getStorage(): Storage | null {
   }
 }
 
-function readStoredPage(): Page | null {
+function readStoredPage(): Exclude<Page, 'study'> | null {
   try {
     const value = window.localStorage.getItem(PAGE_STORAGE_KEY)
-    return PAGES.includes(value as Page) ? (value as Page) : null
+    return PAGES.includes(value as Page) ? (value as Exclude<Page, 'study'>) : null
   } catch {
     return null
   }
@@ -149,6 +175,7 @@ function readStoredCategoryId(): string | null {
 
 function storePage(page: Page): void {
   try {
+    if (page === 'study') return
     window.localStorage.setItem(PAGE_STORAGE_KEY, page)
   } catch {
     // Storage may be unavailable; navigation still works in memory.
@@ -164,6 +191,21 @@ function storeCategoryId(categoryId: string | null): void {
   }
 }
 
+function toLocation(state: AppState): NavLocation {
+  if (state.page === 'study') {
+    return {
+      page: 'study',
+      categoryId: null,
+      playlistId: state.study?.playlistId ?? null,
+      study: state.study
+    }
+  }
+  if (state.page === 'playlists') {
+    return { page: 'playlists', categoryId: null, playlistId: state.selectedPlaylistId }
+  }
+  return { page: state.page, categoryId: state.selectedCategoryId }
+}
+
 let categoriesSeq = 0
 let statsSeq = 0
 let playlistsSeq = 0
@@ -174,9 +216,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   dbStatus: { state: 'checking', message: 'Checking database connection...' },
   appVersion: '',
   youtubeConfigured: null,
+  embeddedPlayback: true,
 
   page: 'dashboard',
   selectedCategoryId: null,
+  selectedPlaylistId: null,
+  study: null,
   history: [],
   sidebarExpanded: readBooleanPreference(getStorage(), SIDEBAR_STORAGE_KEY, true),
   filters: { search: '', platform: '', difficulty: '', status: 'all' },
@@ -237,7 +282,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       // Version is non-critical.
     }
 
-    await Promise.all([get().refreshYouTubeStatus(), get().refreshCore()])
+    await Promise.all([
+      get().refreshYouTubeStatus(),
+      get().refreshPreferences(),
+      get().refreshCore()
+    ])
 
     const savedPage = readStoredPage()
     const savedCategoryId = readStoredCategoryId()
@@ -250,6 +299,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       page: savedPage ?? 'dashboard',
       selectedCategoryId: validCategoryId,
+      selectedPlaylistId: null,
+      study: null,
       history: [],
       bootstrapping: false
     })
@@ -269,7 +320,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (result.connected) {
       set({ dbStatus: { state: 'connected', message: result.message } })
       if (previousState !== 'connected') {
-        await Promise.all([get().refreshYouTubeStatus(), get().refreshCore()])
+        await Promise.all([
+          get().refreshYouTubeStatus(),
+          get().refreshPreferences(),
+          get().refreshCore()
+        ])
       }
     } else {
       set({ dbStatus: { state: 'disconnected', message: result.message } })
@@ -284,6 +339,29 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch {
       // Leave status unknown.
     }
+  },
+
+  refreshPreferences: async () => {
+    try {
+      const response = await window.api.preferences.get()
+      if (response.ok) set({ embeddedPlayback: response.data.embeddedPlayback })
+    } catch {
+      // Keep default preference value.
+    }
+  },
+
+  setEmbeddedPlayback: async (enabled) => {
+    try {
+      const response = await window.api.preferences.setEmbeddedPlayback({ enabled })
+      if (response.ok) {
+        set({ embeddedPlayback: response.data.embeddedPlayback })
+        return response.data.embeddedPlayback
+      }
+      get().addToast(response.error.message, 'error')
+    } catch {
+      get().addToast('Could not save the playback preference.', 'error')
+    }
+    return get().embeddedPlayback
   },
 
   refreshCategories: async () => {
@@ -342,7 +420,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       const response = await window.api.playlists.list()
       if (seq !== playlistsSeq) return
       if (response.ok) {
-        set({ playlists: response.data, playlistsError: null, playlistsLoading: false })
+        set((state) => ({
+          playlists: response.data,
+          playlistsError: null,
+          playlistsLoading: false,
+          selectedPlaylistId:
+            state.selectedPlaylistId &&
+            !response.data.some((playlist) => playlist.id === state.selectedPlaylistId)
+              ? null
+              : state.selectedPlaylistId
+        }))
       } else {
         set({ playlistsError: response.error.message, playlistsLoading: false })
       }
@@ -359,26 +446,103 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   navigate: (page) => {
     const state = get()
-    if (state.page === page) return
-    const current: NavLocation = { page: state.page, categoryId: state.selectedCategoryId }
+    const current = toLocation(state)
+    const next: NavLocation = pageLocation(page, state.selectedCategoryId)
+    if (locationsEqual(current, next)) return
     set({
-      history: pushHistory(state.history, current, { page, categoryId: state.selectedCategoryId }),
-      page
+      history: pushHistory(state.history, current, next),
+      page,
+      ...(page === 'problems' ? { selectedCategoryId: null } : {}),
+      ...(page === 'playlists' ? { selectedPlaylistId: null } : {}),
+      study: null
     })
     storePage(page)
+    if (page === 'problems') storeCategoryId(null)
+  },
+
+  openPlaylist: (playlistId) => {
+    const state = get()
+    const current = toLocation(state)
+    const next: NavLocation = { page: 'playlists', categoryId: null, playlistId }
+    if (locationsEqual(current, next)) return
+    set({
+      history: pushHistory(state.history, current, next),
+      page: 'playlists',
+      selectedPlaylistId: playlistId,
+      selectedCategoryId: null,
+      study: null
+    })
+    storePage('playlists')
+  },
+
+  openStudy: (location) => {
+    const state = get()
+    const current = toLocation(state)
+    const next: NavLocation = {
+      page: 'study',
+      categoryId: null,
+      playlistId: location.playlistId,
+      study: location
+    }
+    set({
+      history: pushHistory(state.history, current, next),
+      page: 'study',
+      study: location
+    })
+  },
+
+  openTutorial: async (input) => {
+    const videoId =
+      normalizeYouTubeVideoId(input.videoId) ?? parseYouTubeVideoUrl(input.videoUrl ?? null)
+    const externalUrl = input.videoUrl?.trim() || (videoId ? buildWatchUrl(videoId) : null) || null
+    if (videoId && get().embeddedPlayback) {
+      get().openStudy({
+        videoId,
+        videoUrl: externalUrl ?? buildWatchUrl(videoId) ?? '',
+        title: input.title,
+        problemId: input.problemId ?? null,
+        problemTitle: input.problemTitle ?? input.title,
+        playlistId: input.playlistId ?? null,
+        entryId: input.entryId ?? null
+      })
+      return
+    }
+    if (!externalUrl) {
+      get().addToast('This tutorial has no valid link.', 'error')
+      return
+    }
+    try {
+      const response = await window.api.openExternalUrl(externalUrl)
+      if (!response.ok) get().addToast(response.error.message, 'error')
+    } catch {
+      get().addToast('Could not open the tutorial.', 'error')
+    }
   },
 
   goBack: () => {
     const state = get()
-    const validIds = new Set(state.categories.map((category) => category.id))
-    const popped = popHistory(state.history, validIds)
+    const validCategories = new Set(state.categories.map((category) => category.id))
+    const validPlaylists = new Set(state.playlists.map((playlist) => playlist.id))
+    const popped = popHistory(state.history, validCategories, validPlaylists)
     if (!popped.location) return
-    set({ history: popped.remaining, page: popped.location.page })
-    storePage(popped.location.page)
-    if (popped.location.page === 'problems') {
-      set({ selectedCategoryId: popped.location.categoryId })
-      storeCategoryId(popped.location.categoryId)
+    const location = popped.location
+    set({
+      history: popped.remaining,
+      page: location.page,
+      selectedCategoryId:
+        location.page === 'problems' ? location.categoryId : state.selectedCategoryId,
+      selectedPlaylistId:
+        location.page === 'playlists' || location.page === 'study'
+          ? location.page === 'study'
+            ? (location.study?.playlistId ?? null)
+            : (location.playlistId ?? null)
+          : null,
+      study: location.page === 'study' ? (location.study ?? null) : null
+    })
+    if (location.page === 'problems') {
+      storeCategoryId(location.categoryId)
     }
+    if (location.page !== 'study') storePage(location.page)
   },
 
   toggleSidebar: () => {
@@ -394,12 +558,14 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   selectCategory: (categoryId) => {
     const state = get()
-    const current: NavLocation = { page: state.page, categoryId: state.selectedCategoryId }
+    const current = toLocation(state)
     const next: NavLocation = { page: 'problems', categoryId }
-    if (current.page === next.page && current.categoryId === next.categoryId) return
+    if (locationsEqual(current, next)) return
     set({
       history: pushHistory(state.history, current, next),
       selectedCategoryId: categoryId,
+      selectedPlaylistId: null,
+      study: null,
       page: 'problems'
     })
     storePage('problems')
@@ -412,15 +578,11 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   focusProblemSearch: () => {
     const state = get()
+    const current = toLocation(state)
+    const next: NavLocation = { page: 'problems', categoryId: state.selectedCategoryId }
     set({
       history:
-        state.page === 'problems'
-          ? state.history
-          : pushHistory(
-              state.history,
-              { page: state.page, categoryId: state.selectedCategoryId },
-              { page: 'problems', categoryId: state.selectedCategoryId }
-            ),
+        state.page === 'problems' ? state.history : pushHistory(state.history, current, next),
       page: 'problems',
       searchFocusTick: state.searchFocusTick + 1
     })

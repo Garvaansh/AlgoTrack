@@ -164,23 +164,40 @@ export function Sidebar(): React.JSX.Element {
         )}
 
         {expanded ? (
-          <div className="mt-3 flex flex-col">
+          <div className="mt-3 flex min-h-0 flex-col">
             <div className="flex items-center gap-0.5 px-1">
               <button
                 type="button"
-                aria-expanded={categoriesOpen}
-                onClick={toggleCategories}
-                className="flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-[11px] font-semibold tracking-wider text-subtle-foreground uppercase transition-colors hover:text-foreground"
+                aria-current={page === 'categories' ? 'page' : undefined}
+                onClick={() => navigate('categories')}
+                className={cn(
+                  'flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm px-0.5 text-left text-[11px] font-semibold tracking-wider text-subtle-foreground uppercase transition-colors hover:text-foreground',
+                  page === 'categories' && 'text-foreground'
+                )}
               >
-                <ChevronDown
-                  className={cn(
-                    'size-3 shrink-0 transition-transform duration-150',
-                    !categoriesOpen && '-rotate-90'
-                  )}
-                  aria-hidden="true"
-                />
-                Categories
+                <Layers className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">Categories</span>
               </button>
+              <Tooltip
+                content={categoriesOpen ? 'Hide category list' : 'Show category list'}
+                side="bottom"
+              >
+                <button
+                  type="button"
+                  aria-label={categoriesOpen ? 'Hide category list' : 'Show category list'}
+                  aria-expanded={categoriesOpen}
+                  onClick={toggleCategories}
+                  className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+                >
+                  <ChevronDown
+                    className={cn(
+                      'size-3.5 transition-transform duration-150',
+                      !categoriesOpen && '-rotate-90'
+                    )}
+                    aria-hidden="true"
+                  />
+                </button>
+              </Tooltip>
               <Tooltip content="New category" side="bottom">
                 <button
                   type="button"
@@ -193,7 +210,7 @@ export function Sidebar(): React.JSX.Element {
               </Tooltip>
             </div>
             {categoriesOpen && (
-              <div className="mt-0.5 flex flex-col gap-0.5 border-l border-border-subtle pl-1.5">
+              <div className="mt-0.5 ml-2 flex max-h-[42vh] min-h-0 flex-col gap-0.5 overflow-x-hidden overflow-y-auto border-l border-border-subtle pl-1.5">
                 {categories.length === 0 ? (
                   <p className="px-2 py-1.5 text-[11px] text-subtle-foreground">
                     No categories yet. Use + to create one.
@@ -201,7 +218,7 @@ export function Sidebar(): React.JSX.Element {
                 ) : (
                   categories.map((category) => {
                     const active = page === 'problems' && selectedCategoryId === category.id
-                    return (
+                    const row = (
                       <button
                         key={category.id}
                         type="button"
@@ -220,6 +237,13 @@ export function Sidebar(): React.JSX.Element {
                           {category.progress.solved}/{category.progress.total}
                         </span>
                       </button>
+                    )
+                    return category.name.length > 18 ? (
+                      <Tooltip key={category.id} content={category.name} side="right">
+                        {row}
+                      </Tooltip>
+                    ) : (
+                      row
                     )
                   })
                 )}

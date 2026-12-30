@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertCircle, AlertTriangle, Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -108,6 +109,12 @@ export function Notice({
   )
 }
 
+type TooltipSide = 'right' | 'top' | 'bottom'
+
+/**
+ * Tooltip rendered in a body portal with fixed positioning. It is never clipped by
+ * scroll containers or sidebar overflow and stays inside the window bounds.
+ */
 export function Tooltip({
   content,
   children,
@@ -115,26 +122,84 @@ export function Tooltip({
 }: {
   content: string
   children: ReactNode
-  side?: 'right' | 'top' | 'bottom'
+  side?: TooltipSide
 }): React.JSX.Element {
-  const position =
-    side === 'right'
-      ? 'left-full top-1/2 ml-2 -translate-y-1/2'
-      : side === 'top'
-        ? 'bottom-full left-1/2 mb-1.5 -translate-x-1/2'
-        : 'top-full left-1/2 mt-1.5 -translate-x-1/2'
+  const [open, setOpen] = useState(false)
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
+  const triggerRef = useRef<HTMLSpanElement>(null)
+  const tipRef = useRef<HTMLSpanElement>(null)
+  const tooltipId = useId()
+
+  const show = (): void => {
+    setPosition(null)
+    setOpen(true)
+  }
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const place = (): void => {
+      const trigger = triggerRef.current
+      const tip = tipRef.current
+      if (!trigger || !tip) return
+      const triggerRect = trigger.getBoundingClientRect()
+      const tipRect = tip.getBoundingClientRect()
+      const gap = 8
+      let top: number
+      let left: number
+      if (side === 'right') {
+        top = triggerRect.top + triggerRect.height / 2 - tipRect.height / 2
+        left = triggerRect.right + gap
+      } else if (side === 'top') {
+        top = triggerRect.top - tipRect.height - gap
+        left = triggerRect.left + triggerRect.width / 2 - tipRect.width / 2
+      } else {
+        top = triggerRect.bottom + gap
+        left = triggerRect.left + triggerRect.width / 2 - tipRect.width / 2
+      }
+      const margin = 8
+      left = Math.max(margin, Math.min(window.innerWidth - tipRect.width - margin, left))
+      top = Math.max(margin, Math.min(window.innerHeight - tipRect.height - margin, top))
+      setPosition({ top, left })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [open, side, content])
+
   return (
-    <span className="group relative inline-flex">
+    <span
+      ref={triggerRef}
+      className="inline-flex"
+      onMouseEnter={show}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={show}
+      onBlur={() => setOpen(false)}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') setOpen(false)
+      }}
+    >
       {children}
-      <span
-        role="tooltip"
-        className={cn(
-          'pointer-events-none absolute z-[60] hidden whitespace-nowrap rounded border border-border bg-popover px-2 py-1 text-[11px] text-popover-foreground shadow-lg group-hover:block group-focus-within:block',
-          position
+      {open &&
+        createPortal(
+          <span
+            ref={tipRef}
+            id={tooltipId}
+            role="tooltip"
+            style={{
+              top: position?.top ?? 0,
+              left: position?.left ?? 0,
+              visibility: position ? 'visible' : 'hidden'
+            }}
+            className="pointer-events-none fixed z-[100] rounded border border-border bg-popover px-2 py-1 text-[11px] whitespace-nowrap text-popover-foreground shadow-lg"
+          >
+            {content}
+          </span>,
+          document.body
         )}
-      >
-        {content}
-      </span>
     </span>
   )
 }

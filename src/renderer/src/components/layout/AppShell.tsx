@@ -13,11 +13,12 @@ import { Problems } from '@/pages/Problems'
 import { Categories } from '@/pages/Categories'
 import { Playlists } from '@/pages/Playlists'
 import { Settings } from '@/pages/Settings'
+import { StudyWorkspace } from '@/pages/StudyWorkspace'
 import { ProblemFormDialog } from '@/components/problems/ProblemFormDialog'
 import { TutorialsDialog } from '@/components/problems/TutorialsDialog'
 import { CategoryFormDialog } from '@/components/categories/CategoryFormDialog'
 import { ImportDialog } from '@/components/imports/ImportDialog'
-import { buildBreadcrumbs } from '@/lib/navigation'
+import { buildBreadcrumbs, type NavLocation } from '@/lib/navigation'
 import { cn } from '@/lib/utils'
 
 const PAGE_LABELS: Record<Page, string> = {
@@ -25,23 +26,29 @@ const PAGE_LABELS: Record<Page, string> = {
   problems: 'Problems',
   categories: 'Categories',
   playlists: 'Playlists',
-  settings: 'Settings'
+  settings: 'Settings',
+  study: 'Tutorial'
 }
 
 export function AppShell(): React.JSX.Element {
   const page = useAppStore((state) => state.page)
   const selectedCategoryId = useAppStore((state) => state.selectedCategoryId)
+  const selectedPlaylistId = useAppStore((state) => state.selectedPlaylistId)
+  const study = useAppStore((state) => state.study)
   const categories = useAppStore((state) => state.categories)
+  const playlists = useAppStore((state) => state.playlists)
   const historyLength = useAppStore((state) => state.history.length)
   const sidebarExpanded = useAppStore((state) => state.sidebarExpanded)
   const goBack = useAppStore((state) => state.goBack)
   const navigate = useAppStore((state) => state.navigate)
+  const openPlaylist = useAppStore((state) => state.openPlaylist)
   const selectCategory = useAppStore((state) => state.selectCategory)
   const problemDialog = useAppStore((state) => state.problemDialog)
   const categoryDialog = useAppStore((state) => state.categoryDialog)
   const importDialog = useAppStore((state) => state.importDialog)
   const tutorialsDialogProblem = useAppStore((state) => state.tutorialsDialogProblem)
   const openProblemDialog = useAppStore((state) => state.openProblemDialog)
+  const openCategoryDialog = useAppStore((state) => state.openCategoryDialog)
   const openImportDialog = useAppStore((state) => state.openImportDialog)
 
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -80,10 +87,36 @@ export function AppShell(): React.JSX.Element {
   }, [paletteOpen])
 
   const selectedCategory = categories.find((category) => category.id === selectedCategoryId) ?? null
+  const selectedPlaylist = playlists.find((playlist) => playlist.id === selectedPlaylistId) ?? null
+  const studyPlaylist = study?.playlistId
+    ? (playlists.find((playlist) => playlist.id === study.playlistId) ?? null)
+    : null
   const crumbs = buildBreadcrumbs(
     page,
-    selectedCategory ? { id: selectedCategory.id, name: selectedCategory.name } : null
+    selectedCategory ? { id: selectedCategory.id, name: selectedCategory.name } : null,
+    {
+      playlistTitle:
+        page === 'playlists'
+          ? (selectedPlaylist?.title ?? (selectedPlaylistId ? 'YouTube playlist' : null))
+          : null,
+      study,
+      studyPlaylistTitle: studyPlaylist
+        ? (studyPlaylist.title ?? 'YouTube playlist')
+        : study?.playlistId
+          ? 'YouTube playlist'
+          : null
+    }
   )
+
+  const goToCrumb = (target: NavLocation): void => {
+    if (target.page === 'problems') {
+      selectCategory(target.categoryId)
+    } else if (target.page === 'playlists' && target.playlistId) {
+      openPlaylist(target.playlistId)
+    } else if (target.page !== 'study') {
+      navigate(target.page)
+    }
+  }
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
@@ -121,13 +154,7 @@ export function AppShell(): React.JSX.Element {
                         {crumb.target && !isLast ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (crumb.target?.page === 'problems') {
-                                selectCategory(crumb.target.categoryId)
-                              } else if (crumb.target) {
-                                navigate(crumb.target.page)
-                              }
-                            }}
+                            onClick={() => crumb.target && goToCrumb(crumb.target)}
                             className="min-w-0 cursor-pointer truncate text-muted-foreground transition-colors hover:text-foreground"
                           >
                             {crumb.label}
@@ -170,29 +197,47 @@ export function AppShell(): React.JSX.Element {
                   Ctrl K
                 </kbd>
               </button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => openProblemDialog({ mode: 'create' })}
-                aria-label="New problem (Ctrl+N)"
-              >
-                <Plus className="size-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">New problem</span>
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => openImportDialog({ mode: 'import', categoryId: selectedCategoryId })}
-                aria-label="Import playlist"
-              >
-                <ListVideo className="size-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Import playlist</span>
-              </Button>
+              {page === 'problems' && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => openProblemDialog({ mode: 'create' })}
+                  aria-label="New problem (Ctrl+N)"
+                >
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">New problem</span>
+                </Button>
+              )}
+              {page === 'categories' && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => openCategoryDialog({ mode: 'create' })}
+                >
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">New category</span>
+                </Button>
+              )}
+              {page === 'playlists' && !selectedPlaylistId && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    openImportDialog({ mode: 'import', categoryId: selectedCategoryId })
+                  }
+                >
+                  <ListVideo className="size-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Import playlist</span>
+                </Button>
+              )}
             </div>
           </header>
 
           <main
-            className="min-h-0 flex-1 overflow-y-auto"
+            className={cn(
+              'min-h-0 flex-1',
+              page === 'study' ? 'flex overflow-hidden' : 'overflow-y-auto'
+            )}
             aria-label={`${PAGE_LABELS[page]} workspace`}
           >
             {page === 'dashboard' && <Dashboard />}
@@ -200,6 +245,12 @@ export function AppShell(): React.JSX.Element {
             {page === 'categories' && <Categories />}
             {page === 'playlists' && <Playlists />}
             {page === 'settings' && <Settings />}
+            {page === 'study' && study && (
+              <StudyWorkspace
+                key={`${study.videoId}:${study.entryId ?? ''}:${study.playlistId ?? ''}`}
+                location={study}
+              />
+            )}
           </main>
         </div>
       </div>

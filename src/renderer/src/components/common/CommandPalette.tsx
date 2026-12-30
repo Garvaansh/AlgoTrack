@@ -28,7 +28,7 @@ interface PaletteItem {
 
 const EMPTY_PROBLEMS: ProblemWithRelations[] = []
 
-const PAGE_ITEMS: Array<{ page: Page; label: string; icon: ReactNode }> = [
+const PAGE_ITEMS: Array<{ page: Exclude<Page, 'study'>; label: string; icon: ReactNode }> = [
   { page: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="size-3.5" /> },
   { page: 'problems', label: 'All Problems', icon: <ListChecks className="size-3.5" /> },
   { page: 'categories', label: 'Categories', icon: <Layers className="size-3.5" /> },
