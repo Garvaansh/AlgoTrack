@@ -3,24 +3,17 @@ import {
   CheckCircle2,
   Circle,
   ExternalLink,
-  FolderPlus,
-  Layers,
+  ListChecks,
   ListVideo,
   Loader2,
   Play,
-  Plus,
-  RotateCw
+  Plus
 } from 'lucide-react'
 import { useAppStore } from '@/store/app'
 import { Button } from '@/components/ui/button'
-import { Badge, Notice, ProgressBar } from '@/components/ui/primitives'
+import { ProgressBar } from '@/components/ui/primitives'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/States'
-import {
-  formatDateTime,
-  formatDifficulty,
-  formatPlatform,
-  formatRelative
-} from '@/lib/format'
+import { formatDifficulty, formatRelative } from '@/lib/format'
 import type { ProblemWithRelations } from '@shared/types/problem'
 import type { PracticeResume } from '@shared/types/practice'
 
@@ -103,7 +96,6 @@ export function Dashboard(): React.JSX.Element {
         addToast(response.error.message, 'error')
         return
       }
-      addToast('Practice attempt recorded.', 'info')
       if (openAfter && problem.problemUrl) {
         await openExternal(problem.problemUrl)
       }
@@ -130,96 +122,113 @@ export function Dashboard(): React.JSX.Element {
   const lastTutorialUrl = lastAttempted?.sources.find((source) => source.videoUrl)?.videoUrl ?? null
   const nextTutorialUrl = nextPending?.sources.find((source) => source.videoUrl)?.videoUrl ?? null
 
+  if (error) {
+    return (
+      <div className="p-4">
+        <ErrorState message={error} onRetry={() => setReloadTick((tick) => tick + 1)} />
+      </div>
+    )
+  }
+
+  if (statsError) {
+    return (
+      <div className="p-4">
+        <ErrorState message={statsError} onRetry={() => void refreshStats()} />
+      </div>
+    )
+  }
+
+  if (!stats) {
+    return (
+      <div className="p-4">
+        <LoadingState label={statsLoading ? 'Loading dashboard...' : 'No progress data.'} />
+      </div>
+    )
+  }
+
+  if (stats.total === 0) {
+    return (
+      <div className="p-4">
+        <h1 className="sr-only">Dashboard</h1>
+        <EmptyState
+          icon={<ListChecks className="size-5" aria-hidden="true" />}
+          title="No problems yet"
+          description="Add a problem or import a YouTube playlist to start tracking practice."
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="primary" onClick={() => openProblemDialog({ mode: 'create' })}>
+                <Plus className="size-3.5" aria-hidden="true" />
+                Add problem
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => openImportDialog({ mode: 'import', categoryId: selectedCategoryId })}
+              >
+                <ListVideo className="size-3.5" aria-hidden="true" />
+                Import playlist
+              </Button>
+            </div>
+          }
+        />
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-3 p-4">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-base font-semibold">Dashboard</h1>
-          <p className="text-xs text-muted-foreground">
-            Overall progress and your next practice step.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={() => openProblemDialog({ mode: 'create' })}>
-            <Plus className="size-3.5" aria-hidden="true" />
-            New problem
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => openImportDialog({ mode: 'import', categoryId: selectedCategoryId })}
-          >
-            <ListVideo className="size-3.5" aria-hidden="true" />
-            Import playlist
-          </Button>
-        </div>
-      </header>
+      <h1 className="sr-only">Dashboard</h1>
 
-      {error && (
-        <ErrorState message={error} onRetry={() => setReloadTick((tick) => tick + 1)} />
-      )}
-
-      <section aria-label="Overall progress" className="rounded-md border border-border-subtle bg-card">
-        {statsError ? (
-          <div className="p-3">
-            <ErrorState message={statsError} onRetry={() => void refreshStats()} />
+      <section
+        aria-label="Overall progress"
+        className="rounded-md border border-border-subtle bg-card px-4 py-3"
+      >
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+          <div>
+            <dt className="text-[11px] text-muted-foreground">Problems</dt>
+            <dd className="mt-0.5 font-mono text-lg font-semibold text-foreground tabular-nums">
+              {stats.total}
+            </dd>
           </div>
-        ) : !stats ? (
-          <LoadingState label={statsLoading ? 'Loading overall progress...' : 'No progress data.'} />
-        ) : (
-          <>
-            <dl className="grid grid-cols-2 divide-x divide-border-subtle sm:grid-cols-4">
-              <div className="px-3 py-2.5">
-                <dt className="text-[11px] text-muted-foreground">Unique problems</dt>
-                <dd className="mt-0.5 font-mono text-xl font-semibold text-foreground tabular-nums">
-                  {stats.total}
-                </dd>
-              </div>
-              <div className="px-3 py-2.5">
-                <dt className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                  <CheckCircle2 className="size-3" aria-hidden="true" />
-                  Solved
-                </dt>
-                <dd className="mt-0.5 font-mono text-xl font-semibold text-foreground tabular-nums">
-                  {stats.solved}
-                </dd>
-              </div>
-              <div className="px-3 py-2.5">
-                <dt className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                  <Circle className="size-3" aria-hidden="true" />
-                  Pending
-                </dt>
-                <dd className="mt-0.5 font-mono text-xl font-semibold text-foreground tabular-nums">
-                  {stats.pending}
-                </dd>
-              </div>
-              <div className="px-3 py-2.5">
-                <dt className="text-[11px] text-muted-foreground">Completion</dt>
-                <dd className="mt-0.5 font-mono text-xl font-semibold text-foreground tabular-nums">
-                  {stats.completionPercentage}%
-                </dd>
-              </div>
-            </dl>
-            <div className="border-t border-border-subtle px-3 py-2">
-              <ProgressBar
-                value={stats.completionPercentage}
-                label="Overall completion"
-                size="sm"
-              />
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                Overall counts include every canonical problem once, including uncategorized ones.
-              </p>
-            </div>
-          </>
-        )}
+          <div>
+            <dt className="flex items-center gap-1 text-[11px] text-muted-foreground">
+              <CheckCircle2 className="size-3" aria-hidden="true" />
+              Solved
+            </dt>
+            <dd className="mt-0.5 font-mono text-lg font-semibold text-foreground tabular-nums">
+              {stats.solved}
+            </dd>
+          </div>
+          <div>
+            <dt className="flex items-center gap-1 text-[11px] text-muted-foreground">
+              <Circle className="size-3" aria-hidden="true" />
+              Pending
+            </dt>
+            <dd className="mt-0.5 font-mono text-lg font-semibold text-foreground tabular-nums">
+              {stats.pending}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-muted-foreground">Completion</dt>
+            <dd className="mt-0.5 font-mono text-lg font-semibold text-foreground tabular-nums">
+              {stats.completionPercentage}%
+            </dd>
+          </div>
+        </dl>
+        <ProgressBar
+          value={stats.completionPercentage}
+          label="Overall completion"
+          size="sm"
+          className="mt-2.5"
+        />
       </section>
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <section
           aria-label="Resume practice"
-          className="flex min-w-0 flex-col gap-3 rounded-md border border-border-subtle bg-card p-3"
+          className="flex min-w-0 flex-col gap-2 rounded-md border border-border-subtle bg-card p-3"
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold">
+            <h2 className="flex items-center gap-1.5 text-[13px] font-semibold">
               <Play className="size-3.5" aria-hidden="true" />
               Resume practice
             </h2>
@@ -236,41 +245,32 @@ export function Dashboard(): React.JSX.Element {
             <p className="text-xs text-muted-foreground">Practice context is unavailable.</p>
           ) : lastAttempted ? (
             <div className="flex flex-col gap-2">
-              <div className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                Last attempted
-              </div>
               <div className="min-w-0">
                 <p className="break-words text-sm font-semibold text-foreground">
                   {lastAttempted.title}
                 </p>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  {resume.category && <Badge tone="primary">{resume.category.name}</Badge>}
-                  <Badge tone="outline">{formatPlatform(lastAttempted.platform)}</Badge>
-                  <Badge tone="outline">{formatDifficulty(lastAttempted.difficulty)}</Badge>
-                  {lastAttempted.isSolved ? (
-                    <Badge tone="default">
-                      <CheckCircle2 className="size-3" aria-hidden="true" />
-                      Solved
-                    </Badge>
-                  ) : (
-                    <Badge tone="muted">
-                      <Circle className="size-3" aria-hidden="true" />
-                      Pending
-                    </Badge>
-                  )}
-                </div>
-                {lastAttempted.problemUrl && (
-                  <p
-                    className="mt-1 truncate font-mono text-[10px] text-subtle-foreground"
-                    title={lastAttempted.problemUrl}
-                  >
-                    {lastAttempted.problemUrl}
-                  </p>
-                )}
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                  {resume.category && <span>{resume.category.name}</span>}
+                  <span>{formatDifficulty(lastAttempted.difficulty)}</span>
+                  <span className="inline-flex items-center gap-1">
+                    {lastAttempted.isSolved ? (
+                      <>
+                        <CheckCircle2 className="size-3" aria-hidden="true" />
+                        Solved
+                      </>
+                    ) : (
+                      <>
+                        <Circle className="size-3" aria-hidden="true" />
+                        Pending
+                      </>
+                    )}
+                  </span>
+                </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {lastAttempted.problemUrl && (
                   <Button
+                    size="sm"
                     variant="primary"
                     disabled={busyPractice !== null}
                     onClick={() =>
@@ -291,6 +291,7 @@ export function Dashboard(): React.JSX.Element {
                   </Button>
                 )}
                 <Button
+                  size="sm"
                   variant={lastAttempted.problemUrl ? 'secondary' : 'primary'}
                   disabled={busyPractice !== null}
                   onClick={() =>
@@ -302,133 +303,48 @@ export function Dashboard(): React.JSX.Element {
                     )
                   }
                 >
-                  {busyPractice === 'resume' && !lastAttempted.problemUrl && (
-                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                  )}
                   Mark as current
                 </Button>
                 {lastAttempted.problemUrl && (
                   <Button
+                    size="iconSm"
                     variant="ghost"
+                    aria-label={`Open coding link for ${lastAttempted.title} without recording an attempt`}
+                    title="Open link only"
                     onClick={() => void openExternal(lastAttempted.problemUrl as string)}
                   >
                     <ExternalLink className="size-3.5" aria-hidden="true" />
-                    Open link only
                   </Button>
                 )}
                 {lastTutorialUrl && (
-                  <Button variant="ghost" onClick={() => void openExternal(lastTutorialUrl)}>
+                  <Button
+                    size="iconSm"
+                    variant="ghost"
+                    aria-label={`Open tutorial for ${lastAttempted.title}`}
+                    title="Open tutorial"
+                    onClick={() => void openExternal(lastTutorialUrl)}
+                  >
                     <ListVideo className="size-3.5" aria-hidden="true" />
-                    Tutorial
                   </Button>
                 )}
               </div>
-              <p className="text-[11px] text-subtle-foreground">
-                &ldquo;Practice &amp; open&rdquo; records an attempt, then opens the coding problem
-                link in your browser. &ldquo;Open link only&rdquo; does not record an attempt.
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <Notice tone="info">
-                <p>
-                  No practice attempt is recorded yet. Open a problem with &ldquo;Practice &amp;
-                  open&rdquo; or select &ldquo;Mark as current&rdquo; to start your resume context.
-                </p>
-              </Notice>
-              {nextPending ? (
-                <div className="min-w-0">
-                  <div className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                    Suggested first pending
-                  </div>
-                  <p className="mt-1 break-words text-sm font-semibold text-foreground">
-                    {nextPending.title}
-                  </p>
-                  <div className="mt-1 flex flex-wrap gap-1.5">
-                    {resume.nextPendingCategory && (
-                      <Badge tone="primary">{resume.nextPendingCategory.name}</Badge>
-                    )}
-                    <Badge tone="outline">{formatPlatform(nextPending.platform)}</Badge>
-                    <Badge tone="outline">{formatDifficulty(nextPending.difficulty)}</Badge>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="primary"
-                      disabled={busyPractice !== null}
-                      onClick={() =>
-                        void practiceProblem(
-                          nextPending,
-                          resume.nextPendingCategory?.id ?? null,
-                          'next',
-                          Boolean(nextPending.problemUrl)
-                        )
-                      }
-                    >
-                      {busyPractice === 'next' ? (
-                        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Play className="size-3.5" aria-hidden="true" />
-                      )}
-                      {nextPending.problemUrl ? 'Start & record attempt' : 'Record attempt'}
-                    </Button>
-                    {nextPending.problemUrl && (
-                      <Button
-                        variant="ghost"
-                        onClick={() => void openExternal(nextPending.problemUrl as string)}
-                      >
-                        <ExternalLink className="size-3.5" aria-hidden="true" />
-                        Open link only
-                      </Button>
-                    )}
-                    {nextTutorialUrl && (
-                      <Button variant="ghost" onClick={() => void openExternal(nextTutorialUrl)}>
-                        <ListVideo className="size-3.5" aria-hidden="true" />
-                        Tutorial
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <p className="text-xs text-muted-foreground">
-                    There are no pending problems. Add a problem to start practicing.
-                  </p>
-                  <Button
-                    className="mt-2"
-                    variant="secondary"
-                    onClick={() => openProblemDialog({ mode: 'create' })}
-                  >
-                    <Plus className="size-3.5" aria-hidden="true" />
-                    New problem
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
 
-          {resume && lastAttempted && (
-            <div className="border-t border-border-subtle pt-2.5">
-              <div className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                Next pending{resume.nextPendingCategory ? ` in ${resume.nextPendingCategory.name}` : ''}
-              </div>
-              {nextPending ? (
-                <>
+              <div className="border-t border-border-subtle pt-2">
+                <div className="text-[11px] font-medium text-muted-foreground">
+                  Next pending
+                  {resume.nextPendingCategory ? ` · ${resume.nextPendingCategory.name}` : ''}
+                </div>
+                {nextPending ? (
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="break-words text-sm font-medium text-foreground">
+                      <p className="break-words text-[13px] font-medium text-foreground">
                         {nextPending.title}
                       </p>
-                      <div className="mt-1 flex flex-wrap gap-1.5">
-                        <Badge tone="outline">{formatPlatform(nextPending.platform)}</Badge>
-                        <Badge tone="outline">{formatDifficulty(nextPending.difficulty)}</Badge>
-                        {nextPending.lastAttemptedAt && (
-                          <span className="text-[11px] text-muted-foreground">
-                            Last attempted {formatDateTime(nextPending.lastAttemptedAt)}
-                          </span>
-                        )}
-                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        {formatDifficulty(nextPending.difficulty)}
+                      </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1">
                       <Button
                         size="sm"
                         variant="secondary"
@@ -454,7 +370,7 @@ export function Dashboard(): React.JSX.Element {
                           size="iconSm"
                           variant="ghost"
                           aria-label={`Open coding link for ${nextPending.title}`}
-                          title="Open coding link"
+                          title="Open problem link"
                           onClick={() => void openExternal(nextPending.problemUrl as string)}
                         >
                           <ExternalLink className="size-3.5" aria-hidden="true" />
@@ -473,14 +389,75 @@ export function Dashboard(): React.JSX.Element {
                       )}
                     </div>
                   </div>
-                </>
+                ) : (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    No pending problem in this context.
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <p className="text-xs text-muted-foreground">No practice attempt recorded yet.</p>
+              {nextPending ? (
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium text-muted-foreground">
+                    Suggested next
+                  </div>
+                  <p className="mt-0.5 break-words text-[13px] font-medium text-foreground">
+                    {nextPending.title}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {resume.nextPendingCategory ? `${resume.nextPendingCategory.name} · ` : ''}
+                    {formatDifficulty(nextPending.difficulty)}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={busyPractice !== null}
+                      onClick={() =>
+                        void practiceProblem(
+                          nextPending,
+                          resume.nextPendingCategory?.id ?? null,
+                          'next',
+                          Boolean(nextPending.problemUrl)
+                        )
+                      }
+                    >
+                      {busyPractice === 'next' ? (
+                        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Play className="size-3.5" aria-hidden="true" />
+                      )}
+                      {nextPending.problemUrl ? 'Start practice' : 'Record attempt'}
+                    </Button>
+                    {nextPending.problemUrl && (
+                      <Button
+                        size="iconSm"
+                        variant="ghost"
+                        aria-label={`Open coding link for ${nextPending.title}`}
+                        title="Open problem link"
+                        onClick={() => void openExternal(nextPending.problemUrl as string)}
+                      >
+                        <ExternalLink className="size-3.5" aria-hidden="true" />
+                      </Button>
+                    )}
+                    {nextTutorialUrl && (
+                      <Button
+                        size="iconSm"
+                        variant="ghost"
+                        aria-label={`Open tutorial for ${nextPending.title}`}
+                        title="Open tutorial"
+                        onClick={() => void openExternal(nextTutorialUrl)}
+                      >
+                        <ListVideo className="size-3.5" aria-hidden="true" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
               ) : (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  No pending problem remains in this context.
-                  {lastAttempted.isSolved
-                    ? ' The last attempted problem is solved.'
-                    : ' The last attempted problem is the only pending item.'}
-                </p>
+                <p className="text-xs text-muted-foreground">Add a problem to start practicing.</p>
               )}
             </div>
           )}
@@ -491,18 +468,15 @@ export function Dashboard(): React.JSX.Element {
           className="flex min-w-0 flex-col gap-2 rounded-md border border-border-subtle bg-card p-3"
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold">
-              <Layers className="size-3.5" aria-hidden="true" />
-              Category progress
-            </h2>
+            <h2 className="text-[13px] font-semibold">Category progress</h2>
             <Button
               size="iconSm"
               variant="ghost"
-              aria-label="Create category"
-              title="Create category"
+              aria-label="New category"
+              title="New category"
               onClick={() => openCategoryDialog({ mode: 'create' })}
             >
-              <FolderPlus className="size-3.5" aria-hidden="true" />
+              <Plus className="size-3.5" aria-hidden="true" />
             </Button>
           </div>
           {categoriesError ? (
@@ -510,67 +484,49 @@ export function Dashboard(): React.JSX.Element {
           ) : categoriesLoading && categories.length === 0 ? (
             <LoadingState label="Loading categories..." />
           ) : categories.length === 0 ? (
-            <EmptyState
-              title="No categories yet"
-              description="Create categories to group problems and track topic progress."
-              action={
-                <Button variant="secondary" onClick={() => openCategoryDialog({ mode: 'create' })}>
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  New category
-                </Button>
-              }
-            />
+            <p className="text-xs text-muted-foreground">No categories yet.</p>
           ) : (
-            <>
-              <ul className="flex max-h-[320px] flex-col divide-y divide-border-subtle overflow-y-auto">
-                {categories.map((category) => (
-                  <li key={category.id}>
-                    <button
-                      type="button"
-                      onClick={() => selectCategory(category.id)}
-                      className="flex w-full cursor-pointer flex-col gap-1 rounded-sm px-1 py-2 text-left transition-colors hover:bg-hover"
-                      aria-label={`Open ${category.name}: ${category.progress.solved} of ${category.progress.total} solved`}
-                    >
-                      <span className="flex items-center justify-between gap-2 text-xs">
-                        <span className="min-w-0 truncate font-medium text-foreground">
-                          {category.name}
-                        </span>
-                        <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
-                          {category.progress.solved}/{category.progress.total} ·{' '}
-                          {category.progress.completionPercentage}%
-                        </span>
+            <ul className="-mx-1 flex max-h-72 flex-col overflow-y-auto">
+              {categories.map((category) => (
+                <li key={category.id}>
+                  <button
+                    type="button"
+                    onClick={() => selectCategory(category.id)}
+                    className="flex w-full cursor-pointer flex-col gap-1 rounded-sm px-1 py-1.5 text-left transition-colors hover:bg-hover"
+                    aria-label={`Open ${category.name}: ${category.progress.solved} of ${category.progress.total} solved`}
+                  >
+                    <span className="flex items-center justify-between gap-2 text-xs">
+                      <span className="min-w-0 truncate text-foreground">{category.name}</span>
+                      <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
+                        {category.progress.solved}/{category.progress.total} ·{' '}
+                        {category.progress.completionPercentage}%
                       </span>
-                      <ProgressBar
-                        value={category.progress.completionPercentage}
-                        label={`${category.name} completion`}
-                        size="sm"
-                      />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <p className="text-[11px] text-subtle-foreground">
-                Category totals can overlap. Each problem counts once in overall progress.
-              </p>
-            </>
+                    </span>
+                    <ProgressBar
+                      value={category.progress.completionPercentage}
+                      label={`${category.name} completion`}
+                      size="sm"
+                    />
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
       </div>
 
       <section
         aria-label="Recent activity"
-        className="grid gap-3 rounded-md border border-border-subtle bg-card p-3 md:grid-cols-2"
+        className="grid items-start gap-4 rounded-md border border-border-subtle bg-card px-4 py-3 md:grid-cols-2"
       >
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold">Recently attempted</h2>
+          <h2 className="text-[13px] font-semibold">Recently attempted</h2>
           {loading && problems.length === 0 ? (
             <LoadingState label="Loading recent problems..." />
           ) : recentlyAttempted.length === 0 ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              No recorded attempts yet. Practice a problem to see it here.
-            </p>
+            <p className="mt-1.5 text-xs text-muted-foreground">No recorded attempts yet.</p>
           ) : (
-            <ul className="mt-2 flex flex-col divide-y divide-border-subtle">
+            <ul className="mt-1 flex flex-col divide-y divide-border-subtle">
               {recentlyAttempted.map((problem) => (
                 <li key={problem.id}>
                   <button
@@ -578,7 +534,7 @@ export function Dashboard(): React.JSX.Element {
                     onClick={() => openProblemDialog({ mode: 'edit', problem })}
                     className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-sm px-1 py-1.5 text-left transition-colors hover:bg-hover"
                   >
-                    <span className="min-w-0 truncate text-xs font-medium text-foreground">
+                    <span className="min-w-0 truncate text-xs text-foreground">
                       {problem.title}
                     </span>
                     <span className="shrink-0 text-[11px] text-muted-foreground">
@@ -590,16 +546,14 @@ export function Dashboard(): React.JSX.Element {
             </ul>
           )}
         </div>
-        <div className="min-w-0 md:border-l md:border-border-subtle md:pl-3">
-          <h2 className="text-sm font-semibold">Recently solved</h2>
+        <div className="min-w-0 md:border-l md:border-border-subtle md:pl-4">
+          <h2 className="text-[13px] font-semibold">Recently solved</h2>
           {loading && problems.length === 0 ? (
             <LoadingState label="Loading recent problems..." />
           ) : recentlySolved.length === 0 ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              No solved problems yet. Mark a problem solved to see it here.
-            </p>
+            <p className="mt-1.5 text-xs text-muted-foreground">No solved problems yet.</p>
           ) : (
-            <ul className="mt-2 flex flex-col divide-y divide-border-subtle">
+            <ul className="mt-1 flex flex-col divide-y divide-border-subtle">
               {recentlySolved.map((problem) => (
                 <li key={problem.id}>
                   <button
@@ -609,7 +563,7 @@ export function Dashboard(): React.JSX.Element {
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
                       <CheckCircle2 className="size-3 shrink-0" aria-hidden="true" />
-                      <span className="min-w-0 truncate text-xs font-medium text-foreground">
+                      <span className="min-w-0 truncate text-xs text-foreground">
                         {problem.title}
                       </span>
                     </span>
@@ -623,18 +577,6 @@ export function Dashboard(): React.JSX.Element {
           )}
         </div>
       </section>
-
-      <div className="flex items-center justify-end">
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => void refreshCore()}
-          aria-label="Refresh dashboard data"
-        >
-          <RotateCw className="size-3.5" aria-hidden="true" />
-          Refresh
-        </Button>
-      </div>
     </div>
   )
 }
