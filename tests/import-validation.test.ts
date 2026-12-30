@@ -26,12 +26,21 @@ describe('playlist and import validation schemas', () => {
 
     expect(() => prepareImportInputSchema.parse({ categoryId: ID })).toThrow()
     expect(() =>
-      prepareImportInputSchema.parse({ categoryId: ID, playlistUrl: PLAYLIST_URL, playlistId: OTHER_ID })
+      prepareImportInputSchema.parse({
+        categoryId: ID,
+        playlistUrl: PLAYLIST_URL,
+        playlistId: OTHER_ID
+      })
     ).toThrow()
     expect(() =>
-      prepareImportInputSchema.parse({ categoryId: ID, playlistUrl: 'https://example.com/playlist?list=X' })
+      prepareImportInputSchema.parse({
+        categoryId: ID,
+        playlistUrl: 'https://example.com/playlist?list=X'
+      })
     ).toThrow()
-    expect(() => prepareImportInputSchema.parse({ categoryId: 'bad', playlistUrl: PLAYLIST_URL })).toThrow()
+    expect(() =>
+      prepareImportInputSchema.parse({ categoryId: 'bad', playlistUrl: PLAYLIST_URL })
+    ).toThrow()
   })
 
   it('validates resync, playlist lookup, and playlist-category inputs', () => {
@@ -39,7 +48,9 @@ describe('playlist and import validation schemas', () => {
       playlistId: ID,
       categoryId: OTHER_ID
     })
-    expect(() => prepareResyncInputSchema.parse({ playlistId: 'nope', categoryId: OTHER_ID })).toThrow()
+    expect(() =>
+      prepareResyncInputSchema.parse({ playlistId: 'nope', categoryId: OTHER_ID })
+    ).toThrow()
     expect(() => removePlaylistFromCategoryInputSchema.parse({ playlistId: ID })).toThrow()
     expect(() => playlistIdSchema.parse('not-a-uuid')).toThrow()
   })

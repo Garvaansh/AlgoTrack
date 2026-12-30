@@ -107,16 +107,15 @@ function createClient(
     })
   }
 
-  const getPlaylist = vi.fn(
-    async (playlistId: string): Promise<YouTubePlaylistMetadata> => ({
-      id: playlistId,
-      title: playlistOptions.title === undefined ? 'DSA Playlist' : playlistOptions.title,
-      itemCount: playlistOptions.itemCount ?? rawItems.length
-    })
-  )
-  const listPlaylistItems = vi.fn(
-    async (): Promise<YouTubePlaylistItemPage> => ({ items: rawItems, nextPageToken: null })
-  )
+  const getPlaylist = vi.fn(async (playlistId: string): Promise<YouTubePlaylistMetadata> => ({
+    id: playlistId,
+    title: playlistOptions.title === undefined ? 'DSA Playlist' : playlistOptions.title,
+    itemCount: playlistOptions.itemCount ?? rawItems.length
+  }))
+  const listPlaylistItems = vi.fn(async (): Promise<YouTubePlaylistItemPage> => ({
+    items: rawItems,
+    nextPageToken: null
+  }))
   const getVideos = vi.fn(async (videoIds: string[]): Promise<YouTubeVideoMetadata[]> =>
     videoIds
       .map((id) => metadata.get(id))
@@ -228,10 +227,9 @@ async function confirm(
   decisions: Array<Record<string, unknown>>,
   clock: { now: () => Date }
 ): ReturnType<typeof importsService.confirmImport> {
-  return importsService.confirmImport(
-    confirmImportInputSchema.parse({ previewId, decisions }),
-    { now: clock.now }
-  )
+  return importsService.confirmImport(confirmImportInputSchema.parse({ previewId, decisions }), {
+    now: clock.now
+  })
 }
 
 async function expectAppError(promise: Promise<unknown>, code: string): Promise<AppError> {
@@ -247,7 +245,13 @@ async function expectAppError(promise: Promise<unknown>, code: string): Promise<
 }
 
 async function countRows(
-  table: 'playlists' | 'problems' | 'category_problems' | 'category_playlists' | 'problem_sources' | 'app_settings'
+  table:
+    | 'playlists'
+    | 'problems'
+    | 'category_problems'
+    | 'category_playlists'
+    | 'problem_sources'
+    | 'app_settings'
 ): Promise<number> {
   const result = await getPool().query<{ count: number }>(
     `SELECT COUNT(*)::int AS count FROM ${table}`
@@ -361,9 +365,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     expect(preview.isComplete).toBe(true)
     expect(preview.canConfirm).toBe(true)
     expect(preview.incompleteReason).toBeNull()
-    expect(preview.expiresAt).toBe(
-      new Date(BASE_TIME.getTime() + 15 * 60 * 1000).toISOString()
-    )
+    expect(preview.expiresAt).toBe(new Date(BASE_TIME.getTime() + 15 * 60 * 1000).toISOString())
     expect(preview.removedSources).toEqual([])
     expect(preview.entries.map((entry) => entry.resolutionStatus)).toEqual([
       'explicit_reference',
@@ -473,9 +475,9 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       `https://www.youtube.com/watch?v=${VID_WORD_SEARCH}`,
       `https://www.youtube.com/watch?v=${VID_N_QUEENS}`
     ])
-    expect(sources.every((row) => row.api_refreshed_at.toISOString() === clock.now().toISOString())).toBe(
-      true
-    )
+    expect(
+      sources.every((row) => row.api_refreshed_at.toISOString() === clock.now().toISOString())
+    ).toBe(true)
   })
 
   it('Scenario B — reuses an existing solved problem and preserves progress, positions, and manual sources', async () => {
@@ -540,7 +542,9 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     )
     expect(stored.sources).toHaveLength(2)
     expect(stored.sources.filter((source) => source.playlistId === null)).toHaveLength(1)
-    expect(stored.sources.filter((source) => source.playlistId === result.playlistId)).toHaveLength(1)
+    expect(stored.sources.filter((source) => source.playlistId === result.playlistId)).toHaveLength(
+      1
+    )
 
     expect(await categoryProblemRows(backtracking.id)).toEqual(beforeAssociation)
     const graphAssociations = await categoryProblemRows(graphs.id)
@@ -562,7 +566,10 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     const firstResult = await confirm(
       firstPreview.previewId,
       firstPreview.entries.map((entry, index) =>
-        create(entry.entryId, draft(['Two Sum', 'Word Search'][index], [TWO_SUM_URL, WORD_SEARCH_URL][index]))
+        create(
+          entry.entryId,
+          draft(['Two Sum', 'Word Search'][index], [TWO_SUM_URL, WORD_SEARCH_URL][index])
+        )
       ),
       clock
     )
@@ -655,7 +662,10 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     await confirm(
       firstPreview.previewId,
       firstPreview.entries.map((entry, index) =>
-        create(entry.entryId, draft(['Two Sum', 'Word Search'][index], [TWO_SUM_URL, WORD_SEARCH_URL][index]))
+        create(
+          entry.entryId,
+          draft(['Two Sum', 'Word Search'][index], [TWO_SUM_URL, WORD_SEARCH_URL][index])
+        )
       ),
       clock
     )
@@ -702,8 +712,14 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
 
     const after = await categoryProblemRows(category.id)
     expect(after.map((row) => row.title)).toEqual(['Two Sum', 'Word Search', 'N-Queens'])
-    expect(after[0]).toMatchObject({ problem_id: before[0].problem_id, position: before[0].position })
-    expect(after[1]).toMatchObject({ problem_id: before[1].problem_id, position: before[1].position })
+    expect(after[0]).toMatchObject({
+      problem_id: before[0].problem_id,
+      position: before[0].position
+    })
+    expect(after[1]).toMatchObject({
+      problem_id: before[1].problem_id,
+      position: before[1].position
+    })
     expect(after[1].added_at.toISOString()).toBe(before[1].added_at.toISOString())
   })
 
@@ -717,7 +733,10 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     const clock = makeClock()
 
     const repeatedPreview = await prepare(
-      { categoryId: category.id, playlistUrl: 'https://www.youtube.com/playlist?list=PLRepeatOccurrence' },
+      {
+        categoryId: category.id,
+        playlistUrl: 'https://www.youtube.com/playlist?list=PLRepeatOccurrence'
+      },
       createClient([
         {
           videoId: VID_TWO_SUM,
@@ -738,14 +757,19 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     )
 
     expect(repeatedPreview.entries).toHaveLength(2)
-    expect(repeatedPreview.entries.map((entry) => entry.playlistItemId)).toEqual(['item-a', 'item-b'])
-    expect(repeatedPreview.entries.map((entry) => entry.videoId)).toEqual([VID_TWO_SUM, VID_TWO_SUM])
+    expect(repeatedPreview.entries.map((entry) => entry.playlistItemId)).toEqual([
+      'item-a',
+      'item-b'
+    ])
+    expect(repeatedPreview.entries.map((entry) => entry.videoId)).toEqual([
+      VID_TWO_SUM,
+      VID_TWO_SUM
+    ])
     expect(repeatedPreview.entries.map((entry) => entry.position)).toEqual([0, 3])
     expect(
       repeatedPreview.entries.every(
         (entry) =>
-          entry.resolutionStatus === 'existing_problem' &&
-          entry.existingProblem?.id === existing.id
+          entry.resolutionStatus === 'existing_problem' && entry.existingProblem?.id === existing.id
       )
     ).toBe(true)
 
@@ -774,19 +798,29 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     // When the earliest occurrence is skipped, the first selected occurrence decides the position.
     const secondCategory = await createCategory('Repeats 2')
     const preview = await prepare(
-      { categoryId: secondCategory.id, playlistUrl: 'https://www.youtube.com/playlist?list=PLRepeatSkip' },
+      {
+        categoryId: secondCategory.id,
+        playlistUrl: 'https://www.youtube.com/playlist?list=PLRepeatSkip'
+      },
       createClient([
-        { videoId: VID_TWO_SUM, playlistItemId: 'skip-a', description: desc('two-sum'), position: 1 },
-        { videoId: VID_TWO_SUM, playlistItemId: 'take-b', description: desc('two-sum'), position: 2 }
+        {
+          videoId: VID_TWO_SUM,
+          playlistItemId: 'skip-a',
+          description: desc('two-sum'),
+          position: 1
+        },
+        {
+          videoId: VID_TWO_SUM,
+          playlistItemId: 'take-b',
+          description: desc('two-sum'),
+          position: 2
+        }
       ]).client,
       clock
     )
     const selected = await confirm(
       preview.previewId,
-      [
-        skip(preview.entries[0].entryId),
-        use(preview.entries[1].entryId, existing.id)
-      ],
+      [skip(preview.entries[0].entryId), use(preview.entries[1].entryId, existing.id)],
       clock
     )
     expect(selected).toMatchObject({
@@ -937,7 +971,10 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     const clock = makeClock()
 
     const preview = await prepare(
-      { categoryId: category.id, playlistUrl: 'https://www.youtube.com/playlist?list=PLIdentityConflict' },
+      {
+        categoryId: category.id,
+        playlistUrl: 'https://www.youtube.com/playlist?list=PLIdentityConflict'
+      },
       createClient([
         {
           videoId: VID_TWO_SUM,
@@ -1116,7 +1153,10 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       [problemA.id, problemB.id].sort()
     )
 
-    await expectAppError(confirm(secondPreview.previewId, [use(entry.entryId, problemB.id)], clock), 'CONFLICT')
+    await expectAppError(
+      confirm(secondPreview.previewId, [use(entry.entryId, problemB.id)], clock),
+      'CONFLICT'
+    )
     let sources = await playlistSourceRows(firstResult.playlistId)
     expect(sources).toHaveLength(1)
     expect(sources[0].problem_id).toBe(problemA.id)
@@ -1145,7 +1185,10 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     const category = await createCategory('Unavailable')
     const clock = makeClock()
     const preview = await prepare(
-      { categoryId: category.id, playlistUrl: 'https://www.youtube.com/playlist?list=PLUnavailable' },
+      {
+        categoryId: category.id,
+        playlistUrl: 'https://www.youtube.com/playlist?list=PLUnavailable'
+      },
       createClient([
         {
           videoId: VID_PRIVATE,
@@ -1173,16 +1216,17 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     expect(preview.entries[1].resolutionStatus).toBe('unresolved')
 
     await expectAppError(
-      confirm(preview.previewId, [create(unavailable.entryId, draft('Two Sum', TWO_SUM_URL))], clock),
+      confirm(
+        preview.previewId,
+        [create(unavailable.entryId, draft('Two Sum', TWO_SUM_URL))],
+        clock
+      ),
       'INVALID_INPUT'
     )
     await expectAppError(
       confirm(
         preview.previewId,
-        [
-          create(unavailable.entryId, draft('Two Sum', TWO_SUM_URL)),
-          use(MISSING_ID, MISSING_ID)
-        ],
+        [create(unavailable.entryId, draft('Two Sum', TWO_SUM_URL)), use(MISSING_ID, MISSING_ID)],
         clock
       ),
       'INVALID_INPUT'
@@ -1210,7 +1254,10 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     const client = createClient([{ videoId: VID_TWO_SUM, description: desc('two-sum') }]).client
 
     const cancelled = await prepare(
-      { categoryId: category.id, playlistUrl: 'https://www.youtube.com/playlist?list=PLLifecycleA' },
+      {
+        categoryId: category.id,
+        playlistUrl: 'https://www.youtube.com/playlist?list=PLLifecycleA'
+      },
       client,
       clock
     )
@@ -1224,7 +1271,10 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     )
 
     const expiring = await prepare(
-      { categoryId: category.id, playlistUrl: 'https://www.youtube.com/playlist?list=PLLifecycleB' },
+      {
+        categoryId: category.id,
+        playlistUrl: 'https://www.youtube.com/playlist?list=PLLifecycleB'
+      },
       client,
       clock
     )
@@ -1289,7 +1339,10 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     const category = await createCategory('Concurrent Same Preview')
     const clock = makeClock()
     const preview = await prepare(
-      { categoryId: category.id, playlistUrl: 'https://www.youtube.com/playlist?list=PLConcurrentA' },
+      {
+        categoryId: category.id,
+        playlistUrl: 'https://www.youtube.com/playlist?list=PLConcurrentA'
+      },
       createClient([{ videoId: VID_TWO_SUM, description: desc('two-sum') }]).client,
       clock
     )
@@ -1364,7 +1417,10 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     const initialResult = await confirm(
       initialPreview.previewId,
       initialPreview.entries.map((entry, index) =>
-        create(entry.entryId, draft(['Two Sum', 'Word Search'][index], [TWO_SUM_URL, WORD_SEARCH_URL][index]))
+        create(
+          entry.entryId,
+          draft(['Two Sum', 'Word Search'][index], [TWO_SUM_URL, WORD_SEARCH_URL][index])
+        )
       ),
       clock
     )
@@ -1624,7 +1680,10 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     const clock = makeClock()
     const category = await createCategory('Read Expiry')
     const preview = await prepare(
-      { categoryId: category.id, playlistUrl: 'https://www.youtube.com/playlist?list=PLReadExpiry' },
+      {
+        categoryId: category.id,
+        playlistUrl: 'https://www.youtube.com/playlist?list=PLReadExpiry'
+      },
       createClient([{ videoId: VID_TWO_SUM, description: desc('two-sum') }]).client,
       clock
     )
@@ -1669,9 +1728,7 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       [create(initialPreview.entries[0].entryId, draft('Two Sum', TWO_SUM_URL))],
       clock
     )
-    const problem = (await listProblems()).find(
-      (item) => item.problemUrl === TWO_SUM_URL
-    )
+    const problem = (await listProblems()).find((item) => item.problemUrl === TWO_SUM_URL)
     if (!problem) throw new Error('Problem was not created.')
 
     const readPlaylist = async (): Promise<{
@@ -1772,7 +1829,10 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     })
     const solved = await problemsService.setProblemSolved({ id: manual.id, isSolved: true })
     const preview = await prepare(
-      { categoryId: category.id, playlistUrl: 'https://www.youtube.com/playlist?list=PLDeleteLocal' },
+      {
+        categoryId: category.id,
+        playlistUrl: 'https://www.youtube.com/playlist?list=PLDeleteLocal'
+      },
       createClient([{ videoId: VID_TWO_SUM, description: desc('two-sum') }]).client,
       clock
     )
@@ -1816,21 +1876,27 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
       [create(firstPreview.entries[0].entryId, draft('Two Sum', TWO_SUM_URL))],
       clock
     )
-    const secondPreview = await prepare({ categoryId: categoryB.id, playlistUrl }, createClient([
-      { videoId: VID_TWO_SUM, description: desc('two-sum') }
-    ]).client, clock)
+    const secondPreview = await prepare(
+      { categoryId: categoryB.id, playlistUrl },
+      createClient([{ videoId: VID_TWO_SUM, description: desc('two-sum') }]).client,
+      clock
+    )
     const problem = secondPreview.entries[0].existingProblem
     if (!problem) throw new Error('Existing problem was not matched.')
-    await confirm(secondPreview.previewId, [use(secondPreview.entries[0].entryId, problem.id)], clock)
+    await confirm(
+      secondPreview.previewId,
+      [use(secondPreview.entries[0].entryId, problem.id)],
+      clock
+    )
 
     const summary = await playlistsService.getPlaylist(first.playlistId)
     expect(summary.categoryIds.sort()).toEqual([categoryA.id, categoryB.id].sort())
-    expect((await playlistsService.listCategoryPlaylists(categoryA.id)).map((item) => item.id)).toEqual([
-      first.playlistId
-    ])
-    expect((await playlistsService.listCategoryPlaylists(categoryB.id)).map((item) => item.id)).toEqual([
-      first.playlistId
-    ])
+    expect(
+      (await playlistsService.listCategoryPlaylists(categoryA.id)).map((item) => item.id)
+    ).toEqual([first.playlistId])
+    expect(
+      (await playlistsService.listCategoryPlaylists(categoryB.id)).map((item) => item.id)
+    ).toEqual([first.playlistId])
 
     await playlistsService.removePlaylistFromCategory(
       removePlaylistFromCategoryInputSchema.parse({
@@ -1874,5 +1940,109 @@ describe.skipIf(!testDbEnabled)('playlist import backend integration', () => {
     )
     await expectAppError(playlistsService.getPlaylist(MISSING_ID), 'NOT_FOUND')
     await expectAppError(playlistsService.listCategoryPlaylists(MISSING_ID), 'NOT_FOUND')
+  })
+
+  it('flags shared references from distinct videos and groups them into one canonical problem on confirm', async () => {
+    const category = await createCategory('Shared References')
+    const clock = makeClock()
+    const preview = await prepare(
+      {
+        categoryId: category.id,
+        playlistUrl: 'https://www.youtube.com/playlist?list=PLSharedRefs'
+      },
+      createClient([
+        {
+          videoId: VID_TWO_SUM,
+          playlistItemId: 'shared-a',
+          title: 'K-th Symbol in Grammar',
+          description: desc('word-search'),
+          position: 0
+        },
+        {
+          videoId: VID_N_QUEENS,
+          playlistItemId: 'shared-b',
+          title: 'Word Search',
+          description: desc('word-search'),
+          position: 1
+        },
+        {
+          videoId: VID_WORD_SEARCH,
+          playlistItemId: 'shared-c',
+          title: 'Unrelated lesson',
+          description: 'No links here.',
+          position: 2
+        },
+        {
+          videoId: VID_TWO_SUM,
+          playlistItemId: 'shared-d',
+          title: 'Repeated occurrence',
+          description: desc('word-search'),
+          position: 3
+        }
+      ]).client,
+      clock
+    )
+
+    const [first, second, third, fourth] = preview.entries
+    expect(first.resolutionStatus).toBe('explicit_reference')
+    expect(first.sharedReferences).toEqual([
+      { canonicalUrl: WORD_SEARCH_URL, videoIds: [VID_TWO_SUM, VID_N_QUEENS] }
+    ])
+    expect(second.sharedReferences?.[0].videoIds).toEqual([VID_TWO_SUM, VID_N_QUEENS])
+    expect(fourth.sharedReferences?.[0].videoIds).toEqual([VID_TWO_SUM, VID_N_QUEENS])
+    expect(third.sharedReferences).toBeUndefined()
+    expect(third.resolutionStatus).toBe('unresolved')
+
+    const repeatedPreview = await prepare(
+      {
+        categoryId: category.id,
+        playlistUrl: 'https://www.youtube.com/playlist?list=PLSharedSameVideo'
+      },
+      createClient([
+        {
+          videoId: VID_TWO_SUM,
+          playlistItemId: 'repeat-a',
+          description: desc('word-search'),
+          position: 0
+        },
+        {
+          videoId: VID_TWO_SUM,
+          playlistItemId: 'repeat-b',
+          description: desc('word-search'),
+          position: 1
+        }
+      ]).client,
+      clock
+    )
+    expect(repeatedPreview.entries.every((entry) => entry.sharedReferences === undefined)).toBe(
+      true
+    )
+
+    // Two distinct videos may intentionally describe the same new problem.
+    const result = await confirm(
+      preview.previewId,
+      [
+        create(first.entryId, draft('Word Search', WORD_SEARCH_URL)),
+        create(second.entryId, draft('Word Search', WORD_SEARCH_URL)),
+        skip(third.entryId),
+        create(fourth.entryId, draft('Word Search', WORD_SEARCH_URL))
+      ],
+      clock
+    )
+    expect(result).toMatchObject({
+      selectedEntries: 3,
+      createdProblems: 1,
+      reusedProblems: 0,
+      newCategoryAssociations: 1,
+      newTutorialAssociations: 2,
+      removedTutorialAssociations: 0,
+      skippedEntries: 1
+    })
+    expect(await countRows('problems')).toBe(1)
+    expect(await countRows('problem_sources')).toBe(2)
+    const sources = await playlistSourceRows(result.playlistId)
+    expect(sources.map((row) => row.youtube_video_id)).toEqual([VID_TWO_SUM, VID_N_QUEENS])
+    expect(new Set(sources.map((row) => row.problem_id)).size).toBe(1)
+    expect(sources.map((row) => row.position)).toEqual([0, 1])
   })
 })
