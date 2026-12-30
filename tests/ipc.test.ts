@@ -7,6 +7,7 @@ const {
   youtubeService,
   youtubeConnection,
   playlistsService,
+  preferencesService,
   importsService,
   practiceService
 } = vi.hoisted(() => ({
@@ -22,9 +23,15 @@ const {
   playlistsService: {
     listPlaylists: vi.fn(),
     getPlaylist: vi.fn(),
+    getPlaylistDetail: vi.fn(),
+    setPlaylistEntryWatched: vi.fn(),
     listCategoryPlaylists: vi.fn(),
     removePlaylistFromCategory: vi.fn(),
     deletePlaylistLocalData: vi.fn()
+  },
+  preferencesService: {
+    getPreferences: vi.fn(),
+    setEmbeddedPlayback: vi.fn()
   },
   importsService: {
     prepareImport: vi.fn(),
@@ -56,6 +63,7 @@ vi.mock('electron', () => ({
 vi.mock('../src/main/services/youtube/playlists', () => youtubeService)
 vi.mock('../src/main/services/youtube/connection', () => youtubeConnection)
 vi.mock('../src/main/services/playlists', () => playlistsService)
+vi.mock('../src/main/services/preferences', () => preferencesService)
 vi.mock('../src/main/services/imports', () => importsService)
 vi.mock('../src/main/services/practice', () => practiceService)
 
@@ -114,7 +122,13 @@ describe('IPC handlers', () => {
       [IPC_CHANNELS.problemsList, [{ status: 'maybe' }]],
       [IPC_CHANNELS.problemsSetSolved, [{ id: ID, isSolved: 'yes' }]],
       [IPC_CHANNELS.problemsSetCategories, [{ problemId: ID, categoryIds: [ID, ID] }]],
-      [IPC_CHANNELS.problemSourcesCreate, [{ problemId: ID, videoUrl: 'not a url' }]]
+      [IPC_CHANNELS.problemSourcesCreate, [{ problemId: ID, videoUrl: 'not a url' }]],
+      [IPC_CHANNELS.categoriesDeletePreview, ['not-a-uuid']],
+      [IPC_CHANNELS.categoriesDelete, [{ id: 'not-a-uuid', deleteProblems: true }]],
+      [IPC_CHANNELS.playlistsGetDetail, ['not-a-uuid']],
+      [IPC_CHANNELS.playlistsSetEntryWatched, [{ entryId: 'not-a-uuid', watched: true }]],
+      [IPC_CHANNELS.playlistsSetEntryWatched, [{ entryId: ID, watched: 'yes' }]],
+      [IPC_CHANNELS.preferencesSetEmbeddedPlayback, [{ enabled: 'yes' }]]
     ]
     for (const [channel, args] of cases) {
       const result = await invoke(channel, ...args)
@@ -272,6 +286,8 @@ describe('Playlist and import IPC handlers', () => {
   it('validates playlist and import requests before calling services', async () => {
     const cases: Array<[string, unknown[]]> = [
       [IPC_CHANNELS.playlistsGet, ['not-a-uuid']],
+      [IPC_CHANNELS.playlistsGetDetail, ['not-a-uuid']],
+      [IPC_CHANNELS.playlistsSetEntryWatched, [{ entryId: 'bad', watched: false }]],
       [IPC_CHANNELS.playlistsListForCategory, ['not-a-uuid']],
       [IPC_CHANNELS.playlistsRemoveFromCategory, [{ playlistId: PLAYLIST_ID }]],
       [IPC_CHANNELS.playlistsDeleteLocalData, ['not-a-uuid']],
@@ -306,6 +322,8 @@ describe('Playlist and import IPC handlers', () => {
       if (!result.ok) expect(result.error.code).toBe('INVALID_INPUT')
     }
     expect(playlistsService.getPlaylist).not.toHaveBeenCalled()
+    expect(playlistsService.getPlaylistDetail).not.toHaveBeenCalled()
+    expect(playlistsService.setPlaylistEntryWatched).not.toHaveBeenCalled()
     expect(playlistsService.listCategoryPlaylists).not.toHaveBeenCalled()
     expect(playlistsService.removePlaylistFromCategory).not.toHaveBeenCalled()
     expect(playlistsService.deletePlaylistLocalData).not.toHaveBeenCalled()
@@ -332,6 +350,15 @@ describe('Playlist and import IPC handlers', () => {
     playlistsService.listCategoryPlaylists.mockResolvedValue([summary])
     playlistsService.removePlaylistFromCategory.mockResolvedValue(undefined)
     playlistsService.deletePlaylistLocalData.mockResolvedValue({ removedTutorialAssociations: 1 })
+    const entryView = { id: ENTRY_ID, position: 0, isWatched: true }
+    playlistsService.getPlaylistDetail.mockResolvedValue({
+      playlist: summary,
+      entries: [entryView],
+      hasEntries: true
+    })
+    playlistsService.setPlaylistEntryWatched.mockResolvedValue(entryView)
+    preferencesService.getPreferences.mockResolvedValue({ embeddedPlayback: true })
+    preferencesService.setEmbeddedPlayback.mockResolvedValue({ embeddedPlayback: false })
 
     await expect(invoke(IPC_CHANNELS.playlistsList)).resolves.toEqual({ ok: true, data: [summary] })
     await expect(invoke(IPC_CHANNELS.playlistsGet, PLAYLIST_ID)).resolves.toEqual({
@@ -360,6 +387,26 @@ describe('Playlist and import IPC handlers', () => {
       categoryId: CATEGORY_ID
     })
     expect(playlistsService.deletePlaylistLocalData).toHaveBeenCalledWith(PLAYLIST_ID)
+
+    await expect(invoke(IPC_CHANNELS.playlistsGetDetail, PLAYLIST_ID)).resolves.toEqual({
+      ok: true,
+      data: { playlist: summary, entries: [entryView], hasEntries: true }
+    })
+    await expect(
+      invoke(IPC_CHANNELS.playlistsSetEntryWatched, { entryId: ENTRY_ID, watched: true })
+    ).resolves.toEqual({ ok: true, data: entryView })
+    expect(playlistsService.setPlaylistEntryWatched).toHaveBeenCalledWith({
+      entryId: ENTRY_ID,
+      watched: true
+    })
+    await expect(invoke(IPC_CHANNELS.preferencesGet)).resolves.toEqual({
+      ok: true,
+      data: { embeddedPlayback: true }
+    })
+    await expect(
+      invoke(IPC_CHANNELS.preferencesSetEmbeddedPlayback, { enabled: false })
+    ).resolves.toEqual({ ok: true, data: { embeddedPlayback: false } })
+    expect(preferencesService.setEmbeddedPlayback).toHaveBeenCalledWith(false)
   })
 
   it('calls import service methods for valid requests', async () => {
