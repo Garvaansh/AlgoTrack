@@ -2,23 +2,80 @@ import { useEffect, useState } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
-  Database,
+  ChevronRight,
   ExternalLink,
-  Info,
   Loader2,
-  RefreshCw,
   RotateCw,
-  ListVideo,
-  ShieldCheck,
   Trash2
 } from 'lucide-react'
 import { useAppStore } from '@/store/app'
 import { Button } from '@/components/ui/button'
-import { Badge, Notice } from '@/components/ui/primitives'
+import { Notice } from '@/components/ui/primitives'
+import { Dialog } from '@/components/ui/dialog'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { formatDateTime } from '@/lib/format'
 import type { PlaylistSummary } from '@shared/types/playlist'
 import type { YouTubeConnectionStatus } from '@shared/types/youtube'
+import { cn } from '@/lib/utils'
+
+function Section({
+  title,
+  children
+}: {
+  title: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h2 className="px-1 text-[11px] font-semibold tracking-wider text-subtle-foreground uppercase">
+        {title}
+      </h2>
+      <div className="divide-y divide-border-subtle overflow-hidden rounded-md border border-border-subtle bg-card">
+        {children}
+      </div>
+    </section>
+  )
+}
+
+function Row({
+  label,
+  description,
+  children
+}: {
+  label: string
+  description?: React.ReactNode
+  children?: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3 py-2.5">
+      <div className="min-w-0">
+        <p className="text-[13px] font-medium text-foreground">{label}</p>
+        {description && <div className="text-[11px] text-muted-foreground">{description}</div>}
+      </div>
+      {children && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{children}</div>}
+    </div>
+  )
+}
+
+function Status({ ok, label }: { ok: boolean | null; label: string }): React.JSX.Element {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 text-[11px] font-medium',
+        ok === false ? 'text-muted-foreground' : 'text-foreground'
+      )}
+    >
+      {ok === null ? (
+        <AlertCircle className="size-3" aria-hidden="true" />
+      ) : ok ? (
+        <CheckCircle2 className="size-3" aria-hidden="true" />
+      ) : (
+        <AlertCircle className="size-3" aria-hidden="true" />
+      )}
+      {label}
+    </span>
+  )
+}
 
 export function Settings(): React.JSX.Element {
   const dbStatus = useAppStore((state) => state.dbStatus)
@@ -26,13 +83,14 @@ export function Settings(): React.JSX.Element {
   const appVersion = useAppStore((state) => state.appVersion)
   const youtubeConfigured = useAppStore((state) => state.youtubeConfigured)
   const refreshYouTubeStatus = useAppStore((state) => state.refreshYouTubeStatus)
+  const sidebarExpanded = useAppStore((state) => state.sidebarExpanded)
+  const setSidebarExpanded = useAppStore((state) => state.setSidebarExpanded)
   const playlists = useAppStore((state) => state.playlists)
   const playlistsLoading = useAppStore((state) => state.playlistsLoading)
   const playlistsError = useAppStore((state) => state.playlistsError)
   const dataVersion = useAppStore((state) => state.dataVersion)
   const refreshPlaylists = useAppStore((state) => state.refreshPlaylists)
   const refreshCore = useAppStore((state) => state.refreshCore)
-  const navigate = useAppStore((state) => state.navigate)
   const addToast = useAppStore((state) => state.addToast)
 
   const [testingDb, setTestingDb] = useState(false)
@@ -42,6 +100,9 @@ export function Settings(): React.JSX.Element {
   const [pendingDelete, setPendingDelete] = useState<PlaylistSummary | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [privacyOpen, setPrivacyOpen] = useState(false)
+  const [localDataOpen, setLocalDataOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
 
   useEffect(() => {
     void refreshYouTubeStatus()
@@ -94,347 +155,328 @@ export function Settings(): React.JSX.Element {
     try {
       const response = await window.api.playlists.deleteLocalData(pendingDelete.id)
       if (response.ok) {
-        addToast(
-          `Deleted local YouTube data (${response.data.removedTutorialAssociations} playlist tutorial link(s) removed). Problems and progress stay.`
-        )
+        addToast('Local playlist data deleted. Problems and progress stay.')
         setPendingDelete(null)
         await refreshCore()
       } else {
         setDeleteError(response.error.message)
       }
     } catch {
-      setDeleteError('The operation failed. Local playlist data was not deleted.')
+      setDeleteError('Could not delete the local playlist data.')
     } finally {
       setDeleting(false)
     }
   }
 
-  const youtubeStatusLabel =
+  const dbConnected = dbStatus.state === 'connected'
+  const dbChecking = dbStatus.state === 'checking'
+
+  const youtubeStatus: { ok: boolean | null; label: string } =
     youtubeConfigured === null
-      ? 'Status unknown'
+      ? { ok: null, label: 'Status unknown' }
       : youtubeConfigured
-        ? 'Configured'
-        : 'Not configured'
+        ? youtubeTest
+          ? youtubeTest.connected
+            ? { ok: true, label: 'Configured · Verified' }
+            : { ok: false, label: 'Configured · Check failed' }
+          : { ok: null, label: 'Configured · Not verified' }
+        : { ok: false, label: 'Not configured' }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 p-4">
-      <header>
-        <h1 className="text-base font-semibold">Settings</h1>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          Application information, local connections, privacy, and keyboard shortcuts.
-        </p>
-      </header>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4">
+      <h1 className="sr-only">Settings</h1>
 
-      <section
-        aria-labelledby="settings-about"
-        className="rounded-md border border-border-subtle bg-card p-3"
-      >
-        <h2 id="settings-about" className="text-sm font-semibold">
-          Application information
-        </h2>
-        <dl className="mt-2 grid gap-x-4 gap-y-1.5 text-xs sm:grid-cols-[180px_minmax(0,1fr)]">
-          <dt className="text-muted-foreground">Application</dt>
-          <dd className="text-foreground">AlgoTrack</dd>
-          <dt className="text-muted-foreground">Version</dt>
-          <dd className="font-mono text-[11px] text-foreground">{appVersion || '0.1.0'}</dd>
-          <dt className="text-muted-foreground">Operation</dt>
-          <dd className="text-muted-foreground">
-            Local-first. Your categories, problems, progress, and playlist links live in your own
-            PostgreSQL database. No account, cloud sync, analytics, or telemetry is used.
-          </dd>
-          <dt className="text-muted-foreground">License</dt>
-          <dd className="text-muted-foreground">MIT</dd>
-          <dt className="text-muted-foreground">Project links</dt>
-          <dd className="text-muted-foreground">
-            No project website or repository URL is configured in this build.
-          </dd>
-        </dl>
-      </section>
-
-      <section
-        aria-labelledby="settings-database"
-        className="flex flex-col gap-2 rounded-md border border-border-subtle bg-card p-3"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="settings-database" className="flex items-center gap-1.5 text-sm font-semibold">
-            <Database className="size-3.5" aria-hidden="true" />
-            Database
-          </h2>
-          <Badge tone={dbStatus.state === 'connected' ? 'primary' : 'outline'}>
-            {dbStatus.state === 'connected' ? (
-              <CheckCircle2 className="size-3" aria-hidden="true" />
-            ) : (
-              <AlertCircle className="size-3" aria-hidden="true" />
-            )}
-            {dbStatus.state === 'connected'
-              ? 'Connected'
-              : dbStatus.state === 'checking'
-                ? 'Checking'
-                : 'Unavailable'}
-          </Badge>
-        </div>
-        <p className="text-xs text-muted-foreground">{dbStatus.message}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={() => void runDbTest()} disabled={testingDb}>
-            {testingDb ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <RotateCw className="size-3.5" aria-hidden="true" />
-            )}
-            Test database connection
-          </Button>
-          <Button variant="ghost" onClick={() => void refreshCore()}>
-            <RefreshCw className="size-3.5" aria-hidden="true" />
-            Refresh local data
-          </Button>
-        </div>
-        <ul className="list-disc space-y-1 pl-4 text-[11px] text-muted-foreground">
-          <li>
-            Connection settings come from the <span className="font-mono text-foreground">.env</span>{' '}
-            file: DB_HOST, DB_PORT, DB_NAME, DB_USER, and DB_PASSWORD.
-          </li>
-          <li>
-            Database credentials stay in the Electron main process. They are never returned to this
-            window.
-          </li>
-          <li>
-            Apply pending schema changes with{' '}
-            <span className="font-mono text-foreground">npm run db:migrate</span>, then test again
-            or restart the app.
-          </li>
-        </ul>
-      </section>
-
-      <section
-        aria-labelledby="settings-youtube"
-        className="flex flex-col gap-2 rounded-md border border-border-subtle bg-card p-3"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="settings-youtube" className="flex items-center gap-1.5 text-sm font-semibold">
-            <ListVideo className="size-3.5" aria-hidden="true" />
-            YouTube API
-          </h2>
-          <Badge tone={youtubeConfigured ? 'primary' : 'outline'}>
-            {youtubeConfigured ? (
-              <CheckCircle2 className="size-3" aria-hidden="true" />
-            ) : (
-              <AlertCircle className="size-3" aria-hidden="true" />
-            )}
-            {youtubeStatusLabel}
-          </Badge>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Configuration shows only whether YOUTUBE_API_KEY exists. It does not test the key. Local
-          problem tracking works without YouTube.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => void runYoutubeTest()}
-            disabled={testingYoutube || youtubeConfigured === false}
-            title={
-              youtubeConfigured === false
-                ? 'Add YOUTUBE_API_KEY to .env and restart AlgoTrack first.'
-                : undefined
+      <Section title="Connections">
+        <div>
+          <Row
+            label="PostgreSQL"
+            description={
+              dbChecking
+                ? 'Checking connection...'
+                : dbConnected
+                  ? dbStatus.message
+                  : 'Not connected'
             }
           >
-            {testingYoutube ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <RotateCw className="size-3.5" aria-hidden="true" />
-            )}
-            Test YouTube connection
-          </Button>
-          <Button variant="ghost" onClick={() => void refreshYouTubeStatus()}>
-            <RefreshCw className="size-3.5" aria-hidden="true" />
-            Refresh configuration status
-          </Button>
-        </div>
-        {youtubeTest && (
-          <Notice
-            tone={youtubeTest.connected ? 'info' : 'warning'}
-            title={youtubeTest.connected ? 'YouTube API reachable' : 'YouTube API check failed'}
-          >
-            <p>{youtubeTest.message}</p>
-          </Notice>
-        )}
-        {youtubeTestError && (
-          <Notice tone="error" title="YouTube API check failed">
-            <p>{youtubeTestError}</p>
-          </Notice>
-        )}
-        <ul className="list-disc space-y-1 pl-4 text-[11px] text-muted-foreground">
-          <li>
-            Enable YouTube Data API v3 in Google Cloud Console, create an API key, and set{' '}
-            <span className="font-mono text-foreground">YOUTUBE_API_KEY</span> in{' '}
-            <span className="font-mono text-foreground">.env</span>.
-          </li>
-          <li>
-            AlgoTrack reads the key from <span className="font-mono text-foreground">.env</span> at
-            startup. GUI key storage is not enabled in this version. Do not put keys in source
-            control.
-          </li>
-          <li>
-            The test button makes one lightweight YouTube Data API request and uses a small amount
-            of quota. It never returns or logs the key.
-          </li>
-        </ul>
-      </section>
-
-      <section
-        aria-labelledby="settings-appearance"
-        className="rounded-md border border-border-subtle bg-card p-3"
-      >
-        <h2 id="settings-appearance" className="text-sm font-semibold">
-          Appearance
-        </h2>
-        <p className="mt-1.5 text-xs text-muted-foreground">
-          AlgoTrack uses one dark theme based on the indigo, purple, and magenta palette. Other
-          themes and color presets are intentionally not included in this version.
-        </p>
-      </section>
-
-      <section
-        aria-labelledby="settings-privacy"
-        className="flex flex-col gap-2 rounded-md border border-border-subtle bg-card p-3"
-      >
-        <h2 id="settings-privacy" className="flex items-center gap-1.5 text-sm font-semibold">
-          <ShieldCheck className="size-3.5" aria-hidden="true" />
-          Privacy, YouTube attribution, and local data
-        </h2>
-        <div className="text-xs text-muted-foreground">
-          <p>
-            <span className="font-medium text-foreground">YouTube attribution:</span> YouTube is the
-            source of playlist metadata and video titles shown during import review. Playlist links
-            and video links open on YouTube in your system browser. AlgoTrack does not embed a video
-            player and does not download videos, audio, captions, or thumbnails.
-          </p>
-          <p className="mt-1.5">
-            <span className="font-medium text-foreground">Temporary and retained data:</span> video
-            titles and extracted problem links are used only in temporary in-memory previews for up
-            to 15 minutes. Retained YouTube API data is limited to an optional playlist title and
-            playlist-managed tutorial links, refreshed only by confirmed imports or resyncs and
-            removed after 30 days. Expired metadata is not shown. Canonical problem titles and URLs
-            are entered or confirmed by you.
-          </p>
-          <p className="mt-1.5">
-            <span className="font-medium text-foreground">Local data:</span> AlgoTrack stores your
-            data only in your local PostgreSQL database. It has no analytics, telemetry, accounts, or
-            cloud sync. Nothing is sent to the developer.
-          </p>
-          <p className="mt-1.5">
-            <span className="font-medium text-foreground">Terms and policies:</span> The YouTube
-            Data API is a service of Google. Review the{' '}
-            <button
-              type="button"
-              onClick={() => void openExternal('https://www.youtube.com/t/terms')}
-              className="inline-flex cursor-pointer items-center gap-0.5 text-foreground underline underline-offset-2"
+            <Status
+              ok={dbChecking ? null : dbConnected}
+              label={dbChecking ? 'Checking' : dbConnected ? 'Connected' : 'Disconnected'}
+            />
+            <Button
+              size="sm"
+              variant={dbConnected ? 'secondary' : 'primary'}
+              onClick={() => void runDbTest()}
+              disabled={testingDb}
             >
-              YouTube Terms of Service
-              <ExternalLink className="size-3" aria-hidden="true" />
-            </button>{' '}
-            and the{' '}
-            <button
-              type="button"
-              onClick={() => void openExternal('https://policies.google.com/privacy')}
-              className="inline-flex cursor-pointer items-center gap-0.5 text-foreground underline underline-offset-2"
-            >
-              Google Privacy Policy
-              <ExternalLink className="size-3" aria-hidden="true" />
-            </button>
-            .
-          </p>
-        </div>
-
-        <div className="rounded-md border border-border-subtle bg-background/30 px-2.5 py-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-medium text-foreground">Local YouTube data</p>
-            <Button size="sm" variant="ghost" onClick={() => navigate('playlists')}>
-              Open Playlists
+              {testingDb ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <RotateCw className="size-3.5" aria-hidden="true" />
+              )}
+              {dbConnected ? 'Test connection' : 'Retry'}
             </Button>
-          </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            Deleting local YouTube data removes a saved playlist, its category links, and its
-            playlist-managed tutorial links. It does not delete anything on YouTube. Canonical
-            problems, progress, and manual tutorials stay.
-          </p>
-          {playlistsError ? (
-            <div role="alert" className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span>{playlistsError}</span>
-              <Button size="sm" variant="secondary" onClick={() => void refreshPlaylists()}>
-                Retry
-              </Button>
+          </Row>
+          {!dbConnected && !dbChecking && (
+            <div className="px-3 pb-2.5">
+              <Notice tone="error">
+                <p>{dbStatus.message}</p>
+                <p className="mt-1">
+                  Check that PostgreSQL is running and that .env is correct. Then run{' '}
+                  <span className="font-mono text-[11px] text-foreground">npm run db:migrate</span>{' '}
+                  if the schema is missing.
+                </p>
+              </Notice>
             </div>
-          ) : playlistsLoading && playlists.length === 0 ? (
-            <p role="status" className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-              Loading saved playlists...
-            </p>
-          ) : playlists.length === 0 ? (
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              No locally saved YouTube playlist data exists.
-            </p>
-          ) : (
-            <ul className="mt-2 flex flex-col divide-y divide-border-subtle">
-              {playlists.map((playlist) => (
-                <li
-                  key={playlist.id}
-                  className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-xs"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium text-foreground">
-                      {playlist.title ?? 'YouTube title unavailable'}
-                    </span>
-                    <span className="block text-[11px] text-muted-foreground">
-                      <span className="font-mono text-[10px]">{playlist.youtubePlaylistId}</span> ·{' '}
-                      {playlist.lastSyncedAt
-                        ? `Last synced ${formatDateTime(playlist.lastSyncedAt)}`
-                        : 'Never synced'}
-                    </span>
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      setDeleteError(null)
-                      setPendingDelete(playlist)
-                    }}
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                    Delete local data
-                  </Button>
-                </li>
-              ))}
-            </ul>
           )}
+          <details className="border-t border-border-subtle px-3 py-2 text-[11px] text-muted-foreground">
+            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+              Setup help
+            </summary>
+            <p className="mt-1.5">
+              Set DB_HOST, DB_PORT, DB_NAME, DB_USER, and DB_PASSWORD in .env. Apply database
+              migrations with <span className="font-mono text-foreground">npm run db:migrate</span>.
+            </p>
+          </details>
         </div>
-        <p className="text-[11px] text-subtle-foreground">
-          This information explains AlgoTrack&apos;s local behavior. Full YouTube API policy and
-          branding compliance for public distribution still requires review before release.
-        </p>
-      </section>
 
-      <section
-        aria-labelledby="settings-shortcuts"
-        className="rounded-md border border-border-subtle bg-card p-3"
-      >
-        <h2 id="settings-shortcuts" className="flex items-center gap-1.5 text-sm font-semibold">
-          <Info className="size-3.5" aria-hidden="true" />
-          Keyboard shortcuts
-        </h2>
-        <dl className="mt-2 grid gap-x-4 gap-y-1.5 text-xs sm:grid-cols-[160px_minmax(0,1fr)]">
-          <dt className="font-mono text-[11px] text-foreground">Ctrl+K</dt>
-          <dd className="text-muted-foreground">Open quick search and command palette</dd>
-          <dt className="font-mono text-[11px] text-foreground">Ctrl+F</dt>
-          <dd className="text-muted-foreground">Focus the problem search field</dd>
-          <dt className="font-mono text-[11px] text-foreground">Ctrl+N</dt>
-          <dd className="text-muted-foreground">Create a new problem</dd>
-          <dt className="font-mono text-[11px] text-foreground">Esc</dt>
-          <dd className="text-muted-foreground">Close the current dialog or menu</dd>
-          <dt className="font-mono text-[11px] text-foreground">Enter</dt>
-          <dd className="text-muted-foreground">Submit the focused form action</dd>
-        </dl>
-      </section>
+        <div>
+          <Row label="YouTube API">
+            <Status ok={youtubeStatus.ok} label={youtubeStatus.label} />
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void runYoutubeTest()}
+              disabled={testingYoutube || youtubeConfigured === false}
+              title={
+                youtubeConfigured === false
+                  ? 'Add YOUTUBE_API_KEY to .env and restart AlgoTrack first.'
+                  : undefined
+              }
+            >
+              {testingYoutube ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <RotateCw className="size-3.5" aria-hidden="true" />
+              )}
+              Test connection
+            </Button>
+          </Row>
+          {youtubeTest && (
+            <div className="px-3 pb-2.5">
+              <Notice
+                tone={youtubeTest.connected ? 'info' : 'warning'}
+                title={youtubeTest.connected ? 'YouTube API reachable' : 'YouTube API check failed'}
+              >
+                <p>{youtubeTest.message}</p>
+              </Notice>
+            </div>
+          )}
+          {youtubeTestError && (
+            <div className="px-3 pb-2.5">
+              <Notice tone="error" title="YouTube API check failed">
+                <p>{youtubeTestError}</p>
+              </Notice>
+            </div>
+          )}
+          <details className="border-t border-border-subtle px-3 py-2 text-[11px] text-muted-foreground">
+            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+              Setup help
+            </summary>
+            <p className="mt-1.5">
+              Enable YouTube Data API v3 in Google Cloud Console, create an API key, and set{' '}
+              <span className="font-mono text-foreground">YOUTUBE_API_KEY</span> in{' '}
+              <span className="font-mono text-foreground">.env</span>. Restart AlgoTrack after
+              changing the file. Local problem tracking works without YouTube.
+            </p>
+          </details>
+        </div>
+      </Section>
+
+      <Section title="Preferences">
+        <Row label="Sidebar" description="Expanded sidebar or compact icon rail.">
+          <Button
+            size="sm"
+            variant={sidebarExpanded ? 'primary' : 'secondary'}
+            aria-pressed={sidebarExpanded}
+            onClick={() => setSidebarExpanded(true)}
+          >
+            Expanded
+          </Button>
+          <Button
+            size="sm"
+            variant={!sidebarExpanded ? 'primary' : 'secondary'}
+            aria-pressed={!sidebarExpanded}
+            onClick={() => setSidebarExpanded(false)}
+          >
+            Collapsed
+          </Button>
+        </Row>
+        <Row label="Keyboard shortcuts">
+          <Button size="sm" variant="ghost" onClick={() => setShortcutsOpen(true)}>
+            View
+            <ChevronRight className="size-3.5" aria-hidden="true" />
+          </Button>
+        </Row>
+      </Section>
+
+      <Section title="Data and privacy">
+        <Row
+          label="Manage local data"
+          description={
+            playlists.length === 0
+              ? 'No saved YouTube playlist data.'
+              : `${playlists.length} saved playlist${playlists.length === 1 ? '' : 's'}`
+          }
+        >
+          <Button size="sm" variant="ghost" onClick={() => setLocalDataOpen(true)}>
+            Manage
+            <ChevronRight className="size-3.5" aria-hidden="true" />
+          </Button>
+        </Row>
+        <Row
+          label="Privacy and YouTube attribution"
+          description="Data handling, YouTube attribution, and policy links."
+        >
+          <Button size="sm" variant="ghost" onClick={() => setPrivacyOpen(true)}>
+            View
+            <ChevronRight className="size-3.5" aria-hidden="true" />
+          </Button>
+        </Row>
+      </Section>
+
+      <Section title="About">
+        <Row label="AlgoTrack" description={`Version ${appVersion || '0.1.0'}`} />
+        <Row label="License" description="MIT" />
+      </Section>
+
+      {shortcutsOpen && (
+        <Dialog title="Keyboard shortcuts" onClose={() => setShortcutsOpen(false)} size="sm">
+          <dl className="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-[100px_minmax(0,1fr)]">
+            <dt className="font-mono text-[11px] text-foreground">Ctrl+K</dt>
+            <dd className="text-muted-foreground">Quick search and commands</dd>
+            <dt className="font-mono text-[11px] text-foreground">Ctrl+F</dt>
+            <dd className="text-muted-foreground">Search problems</dd>
+            <dt className="font-mono text-[11px] text-foreground">Ctrl+N</dt>
+            <dd className="text-muted-foreground">New problem</dd>
+            <dt className="font-mono text-[11px] text-foreground">Esc</dt>
+            <dd className="text-muted-foreground">Close dialog or menu</dd>
+          </dl>
+        </Dialog>
+      )}
+
+      {localDataOpen && (
+        <Dialog title="Local YouTube data" onClose={() => setLocalDataOpen(false)} size="lg">
+          <div className="flex flex-col gap-2 text-xs text-muted-foreground">
+            <p>
+              Deleting local data removes a saved playlist, its category links, and its
+              playlist-managed tutorial links. It does not delete anything on YouTube. Problems,
+              progress, and manual tutorials stay.
+            </p>
+            {playlistsError ? (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-foreground">{playlistsError}</span>
+                <Button size="sm" variant="secondary" onClick={() => void refreshPlaylists()}>
+                  Retry
+                </Button>
+              </div>
+            ) : playlistsLoading && playlists.length === 0 ? (
+              <p role="status" className="flex items-center gap-1.5">
+                <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                Loading saved playlists...
+              </p>
+            ) : playlists.length === 0 ? (
+              <p>No locally saved YouTube playlist data exists.</p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-border-subtle rounded-md border border-border-subtle">
+                {playlists.map((playlist) => (
+                  <li
+                    key={playlist.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-medium text-foreground">
+                        {playlist.title ?? 'YouTube title unavailable'}
+                      </span>
+                      <span className="block text-[11px]">
+                        {playlist.lastSyncedAt
+                          ? `Last synced ${formatDateTime(playlist.lastSyncedAt)}`
+                          : 'Never synced'}
+                      </span>
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setDeleteError(null)
+                        setPendingDelete(playlist)
+                      }}
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                      Delete local data
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Dialog>
+      )}
+
+      {privacyOpen && (
+        <Dialog
+          title="Privacy and YouTube attribution"
+          onClose={() => setPrivacyOpen(false)}
+          size="lg"
+          footer={
+            <Button variant="secondary" onClick={() => setPrivacyOpen(false)}>
+              Close
+            </Button>
+          }
+        >
+          <div className="flex flex-col gap-2.5 text-xs text-muted-foreground">
+            <p>
+              <span className="font-medium text-foreground">YouTube attribution.</span> YouTube is
+              the source of playlist metadata and video titles shown during import review. Playlist
+              and video links open on YouTube in your browser. AlgoTrack does not embed a player and
+              does not download videos, audio, captions, or thumbnails.
+            </p>
+            <p>
+              <span className="font-medium text-foreground">Temporary and retained data.</span>{' '}
+              Video titles and problem links are used only in temporary in-memory previews for up to
+              15 minutes. Retained YouTube data is limited to an optional playlist title and
+              playlist-managed tutorial links. It refreshes only after a confirmed import or resync
+              and is removed after 30 days. Problem titles and URLs are entered or confirmed by you.
+            </p>
+            <p>
+              <span className="font-medium text-foreground">Local data.</span> AlgoTrack stores your
+              data only in your local PostgreSQL database. It has no analytics, telemetry, accounts,
+              or cloud sync.
+            </p>
+            <p>
+              <span className="font-medium text-foreground">Policies.</span> The YouTube Data API is
+              a service of Google. Read the{' '}
+              <button
+                type="button"
+                onClick={() => void openExternal('https://www.youtube.com/t/terms')}
+                className="inline-flex cursor-pointer items-center gap-0.5 text-foreground underline underline-offset-2"
+              >
+                YouTube Terms of Service
+                <ExternalLink className="size-3" aria-hidden="true" />
+              </button>{' '}
+              and the{' '}
+              <button
+                type="button"
+                onClick={() => void openExternal('https://policies.google.com/privacy')}
+                className="inline-flex cursor-pointer items-center gap-0.5 text-foreground underline underline-offset-2"
+              >
+                Google Privacy Policy
+                <ExternalLink className="size-3" aria-hidden="true" />
+              </button>
+              .
+            </p>
+          </div>
+        </Dialog>
+      )}
 
       {pendingDelete && (
         <ConfirmDialog
@@ -458,9 +500,9 @@ export function Settings(): React.JSX.Element {
             ?
           </p>
           <p>
-            This removes the saved playlist record, its category links, and its playlist-managed
-            tutorial links. It does not delete the YouTube playlist or videos. Canonical problems,
-            completion progress, and manual tutorials stay.
+            The saved playlist record, its category links, and its playlist-managed tutorial links
+            are removed. The YouTube playlist is not changed. Problems, progress, and manual
+            tutorials stay.
           </p>
         </ConfirmDialog>
       )}
