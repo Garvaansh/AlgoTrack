@@ -13,8 +13,10 @@ function createPool(config: DbConfig): Pool {
     user: config.user,
     password: config.password,
     max: 10,
-    idleTimeoutMillis: 10_000,
-    connectionTimeoutMillis: 5_000
+    idleTimeoutMillis: 60_000,
+    connectionTimeoutMillis: 10_000,
+    query_timeout: 15_000,
+    keepAlive: true
   })
   created.on('error', (error) => {
     // Keep the process alive on idle client errors.
@@ -63,7 +65,9 @@ export async function testConnection(): Promise<{ connected: boolean; message: s
     const client = await getPool().connect()
     try {
       const result = await client.query<{ version: string }>('SELECT version() AS version')
-      const version = result.rows[0]?.version?.split(' ').slice(0, 2).join(' ') ?? 'PostgreSQL'
+      const version =
+        result.rows[0]?.version?.split(' ').slice(0, 2).join(' ').replace(/,$/, '') ??
+        'PostgreSQL'
       return { connected: true, message: `Connected to ${version}` }
     } finally {
       client.release()

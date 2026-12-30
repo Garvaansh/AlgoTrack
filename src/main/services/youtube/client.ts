@@ -151,7 +151,7 @@ function extractErrorReasons(body: unknown): string[] {
 }
 
 function mapApiError(status: number, reasons: string[], context: RequestContext): AppError {
-  const has = (reason: string) => reasons.includes(reason)
+  const has = (reason: string): boolean => reasons.includes(reason)
 
   if (has('keyInvalid') || has('keyExpired') || has('unauthorized') || status === 401) {
     return new AppError('YOUTUBE_API_ERROR', 'The YouTube API key is not valid.')
@@ -271,7 +271,7 @@ export function createYouTubeClient(options: YouTubeClientOptions): YouTubeClien
       clearTimeout(timer)
     }
 
-    let text = ''
+    let text: string
     try {
       text = await response.text()
     } catch {

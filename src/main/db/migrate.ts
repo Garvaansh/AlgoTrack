@@ -60,7 +60,9 @@ export async function runMigrations(migrationsDir: string): Promise<MigrationRes
         } catch (error) {
           await client.query('ROLLBACK')
           const message = error instanceof Error ? error.message : String(error)
-          throw new Error(`Migration ${file.name} failed and was rolled back: ${message}`)
+          throw new Error(`Migration ${file.name} failed and was rolled back: ${message}`, {
+            cause: error
+          })
         }
       }
     } finally {

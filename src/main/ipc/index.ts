@@ -10,6 +10,7 @@ import { registerProblemSourceIpc } from './problem-sources'
 import { registerYouTubeIpc } from './youtube'
 import { registerPlaylistIpc } from './playlists'
 import { registerImportIpc } from './imports'
+import { registerPracticeIpc } from './practice'
 import { registerHandler } from './register'
 
 export function registerIpcHandlers(): void {
@@ -35,4 +36,5 @@ export function registerIpcHandlers(): void {
   registerYouTubeIpc()
   registerPlaylistIpc()
   registerImportIpc()
+  registerPracticeIpc()
 }

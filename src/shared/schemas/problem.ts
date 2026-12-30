@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { isHttpUrl } from '../url'
-import { DIFFICULTIES, PROBLEM_PLATFORMS } from '../types/problem'
+import {
+  DIFFICULTIES,
+  PROBLEM_PLATFORMS,
+  type Difficulty,
+  type ProblemPlatform
+} from '../types/problem'
 import { categoryIdListSchema } from './category'
 
 export const problemIdSchema = z.uuid({ error: 'Invalid problem identifier.' })
@@ -42,55 +47,58 @@ function optionalText(max: number, label: string): z.ZodString {
 }
 
 /** Create-style nullable field: omitted, null, or empty becomes null. */
-function nullableCreateText(max: number, label: string) {
+function nullableCreateText(max: number, label: string): z.ZodType<string | null> {
   return optionalText(max, label)
     .nullish()
     .transform((value) => emptyToNull(value))
 }
 
 /** Update-style nullable field: omitted stays omitted, null or empty clears it. */
-function nullableUpdateText(max: number, label: string) {
+function nullableUpdateText(
+  max: number,
+  label: string
+): z.ZodType<string | null | undefined> {
   return optionalText(max, label)
     .nullish()
     .transform((value) => (value === undefined ? undefined : emptyToNull(value)))
 }
 
-function nullableCreateUrl() {
+function nullableCreateUrl(): z.ZodType<string | null> {
   return httpUrlSchema
     .or(z.literal(''))
     .nullish()
     .transform((value) => (value ? value : null))
 }
 
-function nullableUpdateUrl() {
+function nullableUpdateUrl(): z.ZodType<string | null | undefined> {
   return httpUrlSchema
     .or(z.literal(''))
     .nullish()
     .transform((value) => (value === undefined ? undefined : value ? value : null))
 }
 
-function createPlatformSchema() {
+function createPlatformSchema(): z.ZodType<ProblemPlatform> {
   return problemPlatformSchema
     .or(z.literal(''))
     .nullish()
     .transform((value) => (value ? value : 'unspecified'))
 }
 
-function updatePlatformSchema() {
+function updatePlatformSchema(): z.ZodType<ProblemPlatform | undefined> {
   return problemPlatformSchema
     .or(z.literal(''))
     .nullish()
     .transform((value) => (value === undefined ? undefined : value ? value : 'unspecified'))
 }
 
-function createDifficultySchema() {
+function createDifficultySchema(): z.ZodType<Difficulty | null> {
   return difficultySchema
     .or(z.literal(''))
     .nullish()
     .transform((value) => (value ? value : null))
 }
 
-function updateDifficultySchema() {
+function updateDifficultySchema(): z.ZodType<Difficulty | null | undefined> {
   return difficultySchema
     .or(z.literal(''))
     .nullish()

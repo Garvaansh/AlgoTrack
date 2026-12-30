@@ -13,6 +13,12 @@ export interface YouTubeConfigStatus {
   configured: boolean
 }
 
+/** Result of a user-triggered connectivity check. Never includes the API key. */
+export interface YouTubeConnectionStatus {
+  connected: boolean
+  message: string
+}
+
 export interface ParsedYouTubePlaylistUrl {
   playlistId: string
   playlistUrl: string

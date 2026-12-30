@@ -56,6 +56,12 @@ export function registerHandler<TInput, TOutput>(
       if (code === '23514' || code === '22P02') {
         return fail('INVALID_INPUT', 'The request contains values that are not valid.')
       }
+      if (code === '42P01' || code === '42703') {
+        return fail(
+          'INTERNAL_ERROR',
+          'The database schema is missing or out of date. Run npm run db:migrate and retry.'
+        )
+      }
       console.error(
         `[ipc] ${channel} failed:`,
         error instanceof Error ? error.message : 'Unknown error'

@@ -239,7 +239,7 @@ export async function prepareImport(
     throw new AppError('NOT_FOUND', 'Category not found.')
   }
 
-  let existingPlaylist: playlistsRepo.PlaylistRecord | null = null
+  let existingPlaylist: playlistsRepo.PlaylistRecord | null
   let playlistUrl: string
 
   if (input.playlistId) {

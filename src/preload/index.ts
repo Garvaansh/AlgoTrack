@@ -37,9 +37,17 @@ const api: AlgoTrackApi = {
 
   youtube: {
     getConfigurationStatus: () => ipcRenderer.invoke(IPC_CHANNELS.youtubeConfigurationStatus),
+    testConnection: () => ipcRenderer.invoke(IPC_CHANNELS.youtubeTestConnection),
     parsePlaylistUrl: (input) =>
       ipcRenderer.invoke(IPC_CHANNELS.youtubeParsePlaylistUrl, input),
     fetchPlaylist: (input) => ipcRenderer.invoke(IPC_CHANNELS.youtubeFetchPlaylist, input)
+  },
+
+  practice: {
+    recordAttempt: (input) => ipcRenderer.invoke(IPC_CHANNELS.practiceRecordAttempt, input),
+    getResume: () => ipcRenderer.invoke(IPC_CHANNELS.practiceGetResume),
+    getNextPending: (input) =>
+      ipcRenderer.invoke(IPC_CHANNELS.practiceGetNextPending, input ?? {})
   },
 
   playlists: {

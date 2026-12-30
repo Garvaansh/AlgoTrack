@@ -5,6 +5,7 @@ import type {
   TutorialSource,
   ProblemStats
 } from './types/problem'
+// ProblemWithRelations is used by the practice API type below.
 import type {
   CreateCategoryInput,
   UpdateCategoryInput
@@ -23,8 +24,10 @@ import type {
 import type {
   ParsedYouTubePlaylistUrl,
   YouTubeConfigStatus,
+  YouTubeConnectionStatus,
   YouTubePlaylistResult
 } from './types/youtube'
+import type { PracticeNextPending, PracticeResume } from './types/practice'
 import type {
   DeletePlaylistLocalDataResult,
   PlaylistSummary
@@ -38,6 +41,7 @@ import type {
   PrepareResyncInput,
   ConfirmImportInput
 } from './schemas/import'
+import type { GetNextPendingInput, RecordAttemptInput } from './schemas/practice'
 
 export const IPC_CHANNELS = {
   getAppVersion: 'app:get-version',
@@ -78,8 +82,13 @@ export const IPC_CHANNELS = {
   importsPrepareResync: 'imports:prepare-resync',
 
   youtubeConfigurationStatus: 'youtube:configuration-status',
+  youtubeTestConnection: 'youtube:test-connection',
   youtubeParsePlaylistUrl: 'youtube:parse-playlist-url',
-  youtubeFetchPlaylist: 'youtube:fetch-playlist'
+  youtubeFetchPlaylist: 'youtube:fetch-playlist',
+
+  practiceRecordAttempt: 'practice:record-attempt',
+  practiceGetResume: 'practice:get-resume',
+  practiceGetNextPending: 'practice:get-next-pending'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]
@@ -152,8 +161,14 @@ export interface AlgoTrackApi {
   }
   youtube: {
     getConfigurationStatus: () => Promise<IpcResult<YouTubeConfigStatus>>
+    testConnection: () => Promise<IpcResult<YouTubeConnectionStatus>>
     parsePlaylistUrl: (input: string) => Promise<IpcResult<ParsedYouTubePlaylistUrl>>
     fetchPlaylist: (input: string) => Promise<IpcResult<YouTubePlaylistResult>>
+  }
+  practice: {
+    recordAttempt: (input: RecordAttemptInput) => Promise<IpcResult<ProblemWithRelations>>
+    getResume: () => Promise<IpcResult<PracticeResume>>
+    getNextPending: (input?: GetNextPendingInput) => Promise<IpcResult<PracticeNextPending>>
   }
   playlists: {
     list: () => Promise<IpcResult<PlaylistSummary[]>>
