@@ -22,6 +22,17 @@ export const categoryIdListSchema = z
   .max(200, 'Too many categories.')
   .refine((ids) => new Set(ids).size === ids.length, 'Duplicate category IDs are not allowed.')
 
+export const deleteCategoryInputSchema = z.object({
+  id: categoryIdSchema,
+  deleteProblems: z
+    .boolean({ error: 'deleteProblems must be true or false.' })
+    .nullish()
+    .transform((value) => value ?? false)
+})
+
+export type DeleteCategoryInput = z.input<typeof deleteCategoryInputSchema>
+export type DeleteCategoryData = z.output<typeof deleteCategoryInputSchema>
+
 export type CreateCategoryInput = z.input<typeof createCategoryInputSchema>
 export type UpdateCategoryInput = z.input<typeof updateCategoryInputSchema>
 export type CreateCategoryData = z.output<typeof createCategoryInputSchema>

@@ -3,10 +3,12 @@ import { IPC_CHANNELS } from '../../shared/ipc'
 import {
   categoryIdSchema,
   createCategoryInputSchema,
+  deleteCategoryInputSchema,
   updateCategoryInputSchema
 } from '../../shared/schemas/category'
 import { AppError } from '../errors'
 import * as categoriesRepo from '../repositories/categories'
+import * as categoriesService from '../services/categories'
 import { registerHandler } from './register'
 
 export function registerCategoryIpc(): void {
@@ -26,8 +28,11 @@ export function registerCategoryIpc(): void {
     categoriesRepo.updateCategory(input.id, input)
   )
 
-  registerHandler(IPC_CHANNELS.categoriesDelete, z.tuple([categoryIdSchema]), async ([id]) => {
-    await categoriesRepo.deleteCategory(id)
-    return null
-  })
+  registerHandler(IPC_CHANNELS.categoriesDeletePreview, z.tuple([categoryIdSchema]), ([id]) =>
+    categoriesService.previewCategoryDeletion(id)
+  )
+
+  registerHandler(IPC_CHANNELS.categoriesDelete, z.tuple([deleteCategoryInputSchema]), ([input]) =>
+    categoriesService.deleteCategory(input)
+  )
 }
