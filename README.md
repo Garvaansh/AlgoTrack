@@ -1,107 +1,175 @@
+<div align="center">
+
 # AlgoTrack
 
-A lightweight, local-first desktop app for tracking Data Structures and Algorithms practice. Organize coding problems into categories, import YouTube playlists, track completion, and resume practice.
+**Less time organizing. More time solving.**
 
-Built with Electron, electron-vite, React, TypeScript, Tailwind CSS, shadcn/ui, PostgreSQL (`pg`), and Zod.
+A desktop application for tracking DSA practice, organizing problems, and learning through YouTube playlists.
 
-## Current status
+![Version](https://img.shields.io/badge/Version-1.0.0-910A67?style=for-the-badge)
+![Platform](https://img.shields.io/badge/Platform-Windows-3C0753?style=for-the-badge&logo=windows&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-720455?style=for-the-badge)
 
-Phase 1 (application foundation) is implemented:
+[About](#about) · [Features](#features) · [Getting Started](#getting-started) · [Building](#building) · [License](#license)
 
-- Centralized environment config (Zod validated, main process only).
-- PostgreSQL pool, connection test, and transaction helper.
-- SQL migration runner with `schema_migrations` tracking and an advisory lock.
-- Initial database schema (all MVP tables).
-- Secure typed IPC (`app:get-version`, `db:test-connection`).
-- Minimal dark status screen that shows the app version and database status, with a retry button.
+</div>
 
-Not implemented yet: categories, problems, playlist import, matching, dashboard, resume workflow, settings. See `TASKS.md`.
+## About
 
-## Prerequisites
+Between following DSA roadmaps, watching tutorials, solving problems across different platforms, and remembering where I left off, keeping track of everything eventually becomes a task of its own.
 
-- Node.js 20+ (tested on Node 22)
-- PostgreSQL 13+ running locally
+AlgoTrack is my solution to that.
+
+It brings coding problems and educational playlists into one workspace, letting you organize your practice around the topics and resources you actually use. Whether you're following Striver's roadmap, working through a backtracking playlist, or building your own problem collection, AlgoTrack adapts to your workflow.
+
+The application runs locally, without requiring an account or relying on a remote database.
+
+## Features
+
+- **Problem Library** - Build your own collection of coding problems, organize them by topic, and track your completion progress.
+- **Playlist Imports** - Turn YouTube playlists into coding problem collections or save them as independent learning resources.
+- **Study Workspace** - Watch tutorials, access associated coding problems, and work through playlists without constantly switching tabs.
+- **Progress Tracking** - Keep track of what you've solved, what you've watched, and where to resume.
+
+## Screenshots
+
+<div align="center">
+
+<img src="docs/screenshots/problems.webp" alt="Problem Library" width="100%">
+
+<sub>Problem Library</sub>
+
+<br><br>
+
+<img src="docs/screenshots/playback.webp" alt="Study Workspace" width="100%">
+
+<sub>Study Workspace</sub>
+
+</div>
+
+## Built With
+
+<div align="center">
+
+![Electron](https://img.shields.io/badge/Electron-47848F?style=for-the-badge&logo=electron&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+
+</div>
+
+Built using Electron with React and TypeScript, backed by PostgreSQL. The application uses the YouTube Data API v3 for playlist retrieval and `lite-youtube-embed` for video playback.
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js 22 or a compatible version
+- PostgreSQL 13+
 - npm
+- YouTube Data API v3 key (optional)
 
-## Install
+### Installation
 
-```bash
-npm install
-```
-
-## Create the database
-
-The app does not create or drop databases. Create the `algotrack` database once.
-
-With psql:
+**1. Clone the repository**
 
 ```bash
-psql -U postgres -c "CREATE DATABASE algotrack;"
+git clone https://github.com/Garvaansh/AlgoTrack.git
+cd AlgoTrack
+npm ci
 ```
 
-Or use pgAdmin: right-click Databases -> Create -> Database -> name `algotrack`.
+**2. Set up the database**
 
-## Environment
+Create a PostgreSQL database using pgAdmin or your preferred PostgreSQL client.
 
-Copy `.env.example` to `.env` and fill in your values:
+```sql
+CREATE DATABASE algotrack;
+```
+
+**3. Configure the environment**
+
+```bash
+cp .env.example .env
+```
+
+Update `.env` with your database credentials:
 
 ```env
 DB_HOST=localhost
 DB_PORT=5432
 DB_NAME=algotrack
 DB_USER=postgres
-DB_PASSWORD=your-password
+DB_PASSWORD=your_password
+
 YOUTUBE_API_KEY=
 ```
 
-- In development the app reads `.env` from the project root.
-- In a packaged app it reads `.env` from the app resources folder or the folder next to the executable.
-- `YOUTUBE_API_KEY` is optional for local features.
-- Secrets stay in the main process. Do not commit `.env`.
-
-## Migrations
+**4. Initialize and launch**
 
 ```bash
 npm run db:migrate
+npm run dev
 ```
 
-The runner applies every file in `src/main/db/migrations` in filename order, one transaction per file, and records applied files in `schema_migrations`. Running it again is safe. Packaged builds ship migrations in `resources/migrations`.
+### YouTube Integration
+
+To import playlists, enable the YouTube Data API v3 in the [Google Cloud Console](https://console.cloud.google.com/) and add your API key to `.env`.
+
+An API key is not required for regular problem tracking.
+
+## Building
+
+Generate a Windows build:
+
+```bash
+npm run build:win
+```
+
+Build artifacts are generated in the `dist/` directory.
+
+The packaged application requires a running PostgreSQL instance. Place your environment configuration in `%APPDATA%\AlgoTrack\.env`.
+
+To initialize the database from a packaged build:
+
+```powershell
+& "C:\Path\To\AlgoTrack.exe" --migrate
+```
+
+The Windows build is unsigned and may trigger an unknown-publisher warning.
 
 ## Development
 
 ```bash
-npm run dev
+npm run dev          # Development
+npm run test         # Testing
+npm run lint         # Linting
+npm run typecheck    # Type checking
+npm run build        # Production build
 ```
 
-Other commands:
+Integration tests use a separate PostgreSQL database configured through `TEST_DB_NAME` in `.env`.
 
-```bash
-npm run typecheck   # TypeScript checks for node and web
-npm run test        # Vitest
-npm run build       # typecheck + electron-vite build
-npm run build:win   # package for Windows
-npm run lint
-```
+## Privacy & Attribution
 
-## Project structure
+AlgoTrack stores your practice data locally and does not collect analytics or telemetry.
 
-```text
-src/
-  main/       Electron main process: env config, db, migrations, ipc, utils
-  preload/    contextBridge API (window.api)
-  renderer/   React UI
-  shared/     Types and IPC contracts shared by all processes
-tests/        Vitest tests
-```
+YouTube integration uses the official YouTube Data API and embedded player. Internet access is required for retrieving playlists and watching videos.
 
-See `AGENTS.md` for conventions and `TASKS.md` for the roadmap.
+AlgoTrack is an independent project and is not affiliated with YouTube, Google, or LeetCode.
 
-## Known limitations
-
-- Only the foundation screen exists.
-- Manual schema changes must go through a new numbered migration file.
-- PostgreSQL must be reachable for the database status check; the rest of the app is not built yet.
+[YouTube Terms of Service](https://www.youtube.com/t/terms) · [Google Privacy Policy](https://policies.google.com/privacy)
 
 ## License
 
-MIT
+Released under the [MIT License](LICENSE).
+
+---
+
+<div align="center">
+
+Made by [Garvaansh](https://github.com/Garvaansh)
+
+</div>
