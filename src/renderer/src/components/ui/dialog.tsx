@@ -101,7 +101,7 @@ export function Dialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[color-mix(in_srgb,var(--palette-background)_72%,transparent)] p-3 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/75 p-3"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && onClose) onClose()
       }}
@@ -115,7 +115,7 @@ export function Dialog({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          'flex max-h-[94vh] flex-col overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-2xl outline-none',
+          'flex max-h-[94vh] flex-col overflow-hidden rounded-lg border border-border bg-elevated text-card-foreground shadow-2xl outline-none',
           sizeClasses[size],
           className
         )}
@@ -139,14 +139,22 @@ export function Dialog({
                 aria-label="Close dialog"
                 className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
               >
-                <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="size-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
                   <path d="M6 6l12 12M18 6L6 18" />
                 </svg>
               </button>
             )}
           </header>
         )}
-        <div className={cn('min-h-0 flex-1 overflow-y-auto px-4 py-3', bodyClassName)}>{children}</div>
+        <div className={cn('min-h-0 flex-1 overflow-y-auto px-4 py-3', bodyClassName)}>
+          {children}
+        </div>
         {footer && (
           <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border-subtle px-4 py-2.5">
             {footer}

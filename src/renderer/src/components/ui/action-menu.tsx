@@ -84,7 +84,8 @@ export function ActionMenu({
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     event.preventDefault()
     const buttons = Array.from(
-      menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? []
+      menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ??
+        []
     )
     if (buttons.length === 0) return
     const index = buttons.indexOf(document.activeElement as HTMLButtonElement)

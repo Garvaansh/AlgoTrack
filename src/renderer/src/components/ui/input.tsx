@@ -1,4 +1,9 @@
-import { forwardRef, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import {
+  forwardRef,
+  type InputHTMLAttributes,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes
+} from 'react'
 import { cn } from '@/lib/utils'
 
 const fieldBase =
@@ -12,13 +17,19 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
   }
 )
 
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
-  function Textarea({ className, rows = 3, ...props }, ref) {
-    return (
-      <textarea ref={ref} rows={rows} className={cn(fieldBase, 'min-h-16 py-1.5', className)} {...props} />
-    )
-  }
-)
+export const Textarea = forwardRef<
+  HTMLTextAreaElement,
+  TextareaHTMLAttributes<HTMLTextAreaElement>
+>(function Textarea({ className, rows = 3, ...props }, ref) {
+  return (
+    <textarea
+      ref={ref}
+      rows={rows}
+      className={cn(fieldBase, 'min-h-16 py-1.5', className)}
+      {...props}
+    />
+  )
+})
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(
   function Select({ className, children, ...props }, ref) {

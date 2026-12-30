@@ -8,8 +8,9 @@ const variants: Record<ButtonVariant, string> = {
   primary:
     'border border-transparent bg-primary text-primary-foreground hover:bg-primary-hover disabled:hover:bg-primary',
   secondary:
-    'border border-border bg-card text-card-foreground hover:bg-secondary-hover disabled:hover:bg-card',
-  ghost: 'border border-transparent text-foreground hover:bg-hover disabled:hover:bg-transparent',
+    'border border-border bg-secondary text-secondary-foreground hover:bg-secondary-hover disabled:hover:bg-secondary',
+  ghost:
+    'border border-transparent text-muted-foreground hover:bg-hover hover:text-foreground disabled:hover:bg-transparent',
   danger:
     'border border-transparent bg-destructive text-destructive-foreground hover:bg-destructive-hover disabled:hover:bg-destructive',
   outline:

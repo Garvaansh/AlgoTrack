@@ -6,9 +6,9 @@ type BadgeTone = 'default' | 'primary' | 'accent' | 'muted' | 'outline'
 
 const badgeTones: Record<BadgeTone, string> = {
   default: 'border-border bg-muted text-foreground',
-  primary: 'border-[color-mix(in_srgb,var(--palette-primary)_65%,white)] bg-[color-mix(in_srgb,var(--palette-primary)_32%,transparent)] text-foreground',
-  accent: 'border-[color-mix(in_srgb,var(--palette-accent)_70%,white)] bg-[color-mix(in_srgb,var(--palette-accent)_38%,transparent)] text-foreground',
-  muted: 'border-border-subtle bg-transparent text-muted-foreground',
+  primary: 'border-transparent bg-selected text-foreground',
+  accent: 'border-border bg-muted text-foreground',
+  muted: 'border-transparent bg-transparent text-muted-foreground',
   outline: 'border-border bg-transparent text-muted-foreground'
 }
 
@@ -53,7 +53,11 @@ export function ProgressBar({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={safeValue}
-      className={cn('w-full overflow-hidden rounded-full bg-muted', size === 'sm' ? 'h-1' : 'h-1.5', className)}
+      className={cn(
+        'w-full overflow-hidden rounded-full bg-muted',
+        size === 'sm' ? 'h-1' : 'h-1.5',
+        className
+      )}
     >
       <div
         className="h-full rounded-full bg-chart-1 transition-[width] duration-200"
@@ -85,17 +89,19 @@ export function Notice({
       className={cn(
         'flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs',
         tone === 'error'
-          ? 'border-destructive bg-[color-mix(in_srgb,var(--palette-accent)_28%,transparent)] text-foreground'
+          ? 'border-destructive bg-destructive/15 text-foreground'
           : tone === 'warning'
-            ? 'border-[color-mix(in_srgb,var(--palette-primary)_70%,white)] bg-[color-mix(in_srgb,var(--palette-primary)_20%,transparent)] text-foreground'
-            : 'border-border-subtle bg-muted text-foreground',
+            ? 'border-border bg-card text-foreground'
+            : 'border-border-subtle bg-panel text-foreground',
         className
       )}
     >
       <Icon className="mt-0.5 size-3.5 shrink-0 text-foreground" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         {title && <p className="font-semibold">{title}</p>}
-        {children && <div className={cn(title && 'mt-0.5', 'text-muted-foreground')}>{children}</div>}
+        {children && (
+          <div className={cn(title && 'mt-0.5', 'text-muted-foreground')}>{children}</div>
+        )}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
     </div>

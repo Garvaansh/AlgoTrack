@@ -34,7 +34,11 @@ export function ConfirmDialog({
           <Button variant="ghost" onClick={onCancel} disabled={busy}>
             {cancelLabel}
           </Button>
-          <Button variant={tone === 'danger' ? 'danger' : 'primary'} onClick={onConfirm} disabled={busy}>
+          <Button
+            variant={tone === 'danger' ? 'danger' : 'primary'}
+            onClick={onConfirm}
+            disabled={busy}
+          >
             {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
             {confirmLabel}
           </Button>
@@ -45,7 +49,7 @@ export function ConfirmDialog({
       {error && (
         <div
           role="alert"
-          className="mt-2 flex items-start gap-2 rounded-md border border-destructive bg-[color-mix(in_srgb,var(--palette-accent)_28%,transparent)] px-2.5 py-2 text-xs text-foreground"
+          className="mt-2 flex items-start gap-2 rounded-md border border-destructive bg-destructive/15 px-2.5 py-2 text-xs text-foreground"
         >
           <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>{error}</span>

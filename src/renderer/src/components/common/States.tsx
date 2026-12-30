@@ -4,7 +4,10 @@ import { Button } from '@/components/ui/button'
 
 export function LoadingState({ label = 'Loading...' }: { label?: string }): React.JSX.Element {
   return (
-    <div role="status" className="flex items-center justify-center gap-2 px-4 py-10 text-xs text-muted-foreground">
+    <div
+      role="status"
+      className="flex items-center justify-center gap-2 px-4 py-10 text-xs text-muted-foreground"
+    >
       <Loader2 className="size-4 animate-spin" aria-hidden="true" />
       <span>{label}</span>
     </div>
@@ -46,7 +49,7 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="flex flex-col gap-2 rounded-md border border-destructive bg-[color-mix(in_srgb,var(--palette-accent)_28%,transparent)] px-3 py-3 text-xs"
+      className="flex flex-col gap-2 rounded-md border border-destructive bg-destructive/15 px-3 py-3 text-xs"
     >
       <div className="flex items-start gap-2">
         <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
