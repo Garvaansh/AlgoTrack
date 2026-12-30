@@ -9,18 +9,18 @@ import {
 const API_KEY = 'TEST_SECRET_KEY_123'
 const RAW_UPSTREAM = 'raw upstream detail do not leak'
 
-function jsonResponse(
-  body: unknown,
-  status = 200,
-  headers: Record<string, string> = {}
-): Response {
+function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json', ...headers }
   })
 }
 
-function errorResponse(reason: string, status = 400, headers: Record<string, string> = {}): Response {
+function errorResponse(
+  reason: string,
+  status = 400,
+  headers: Record<string, string> = {}
+): Response {
   return jsonResponse(
     {
       error: {
@@ -96,7 +96,9 @@ describe('YouTube API client', () => {
     expect(url.searchParams.get('part')).toBe('snippet,contentDetails')
     expect(url.searchParams.get('id')).toBe('PLExample123')
     expect(url.searchParams.get('maxResults')).toBe('1')
-    expect(url.searchParams.get('fields')).toBe('items(id,snippet(title),contentDetails(itemCount))')
+    expect(url.searchParams.get('fields')).toBe(
+      'items(id,snippet(title),contentDetails(itemCount))'
+    )
     expect(url.searchParams.get('key')).toBe(API_KEY)
     const init = fetchImpl.mock.calls[0][1]
     expect(init?.method).toBe('GET')
@@ -199,7 +201,10 @@ describe('YouTube API client', () => {
 
     const forbidden = vi.fn<YouTubeFetch>(async () => errorResponse('forbidden', 403))
     const { client: forbiddenClient } = createTestClient(forbidden)
-    await expectAppError(forbiddenClient.getPlaylist('PLExample123'), 'YOUTUBE_PLAYLIST_UNAVAILABLE')
+    await expectAppError(
+      forbiddenClient.getPlaylist('PLExample123'),
+      'YOUTUBE_PLAYLIST_UNAVAILABLE'
+    )
   })
 
   it('maps invalid API keys and disabled API access without leaking credentials', async () => {
@@ -280,7 +285,9 @@ describe('YouTube API client', () => {
 
   it('maps network failures and timeouts without exposing the request URL', async () => {
     const offline = vi.fn<YouTubeFetch>(async () => {
-      throw new TypeError(`fetch failed for https://www.googleapis.com/youtube/v3/playlists?key=${API_KEY}`)
+      throw new TypeError(
+        `fetch failed for https://www.googleapis.com/youtube/v3/playlists?key=${API_KEY}`
+      )
     })
     const { client } = createTestClient(offline)
     const networkError = await expectAppError(
@@ -337,8 +344,8 @@ describe('YouTube API client', () => {
       uploadStatus: 'processed'
     })
 
-    const chunkSizes = fetchImpl.mock.calls.map(([url]) =>
-      ((new URL(url).searchParams.get('id') ?? '').split(',')).length
+    const chunkSizes = fetchImpl.mock.calls.map(
+      ([url]) => (new URL(url).searchParams.get('id') ?? '').split(',').length
     )
     expect(chunkSizes).toEqual([50, 50, 20])
     for (const [url, init] of fetchImpl.mock.calls) {

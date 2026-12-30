@@ -25,10 +25,7 @@ const MISSING_ID = '00000000-0000-4000-8000-000000000001'
 
 const createCat = (name: string): ReturnType<typeof createCategoryInputSchema.parse> =>
   createCategoryInputSchema.parse({ name })
-const renameCat = (
-  id: string,
-  name: string
-): ReturnType<typeof updateCategoryInputSchema.parse> =>
+const renameCat = (id: string, name: string): ReturnType<typeof updateCategoryInputSchema.parse> =>
   updateCategoryInputSchema.parse({ id, name })
 const createProblem = (
   input: Record<string, unknown>
@@ -109,14 +106,20 @@ describe.skipIf(!testDbEnabled)('backend integration', () => {
         }),
         'NOT_FOUND'
       )
-      await expectAppError(categoriesRepo.updateCategory(MISSING_ID, renameCat(MISSING_ID, 'X')), 'NOT_FOUND')
+      await expectAppError(
+        categoriesRepo.updateCategory(MISSING_ID, renameCat(MISSING_ID, 'X')),
+        'NOT_FOUND'
+      )
       await expectAppError(categoriesRepo.deleteCategory(MISSING_ID), 'NOT_FOUND')
       expect(await categoriesRepo.getCategoryById(backtracking.id)).not.toBeNull()
     })
 
     it('allows renaming a category to a different capitalization of its own name', async () => {
       const created = await categoriesRepo.createCategory(createCat('graphs'))
-      const renamed = await categoriesRepo.updateCategory(created.id, renameCat(created.id, 'Graphs'))
+      const renamed = await categoriesRepo.updateCategory(
+        created.id,
+        renameCat(created.id, 'Graphs')
+      )
       expect(renamed.name).toBe('Graphs')
       expect((await categoriesRepo.getCategoryById(created.id))?.name).toBe('Graphs')
     })
@@ -196,10 +199,9 @@ describe.skipIf(!testDbEnabled)('backend integration', () => {
         category_id: string
         position: number
         added_at: Date
-      }>(
-        'SELECT category_id, position, added_at FROM category_problems WHERE problem_id = $1',
-        [problem.id]
-      )
+      }>('SELECT category_id, position, added_at FROM category_problems WHERE problem_id = $1', [
+        problem.id
+      ])
 
       const updated = await updateProblem({
         id: problem.id,
@@ -222,10 +224,9 @@ describe.skipIf(!testDbEnabled)('backend integration', () => {
         category_id: string
         position: number
         added_at: Date
-      }>(
-        'SELECT category_id, position, added_at FROM category_problems WHERE problem_id = $1',
-        [problem.id]
-      )
+      }>('SELECT category_id, position, added_at FROM category_problems WHERE problem_id = $1', [
+        problem.id
+      ])
       const retained = after.rows.find((row) => row.category_id === backtracking.id)
       const original = before.rows.find((row) => row.category_id === backtracking.id)
       expect(retained?.position).toBe(original?.position)
@@ -667,13 +668,15 @@ describe.skipIf(!testDbEnabled)('backend integration', () => {
       expect(await titles({ search: '_' })).toEqual(['100% Match_Test'])
       expect(await titles({ search: 'two' })).toEqual(['Two Sum'])
 
-      expect(await titles({ categoryId: backtracking.id })).toEqual(['Two Sum', 'Word Search', '100% Match_Test'])
+      expect(await titles({ categoryId: backtracking.id })).toEqual([
+        'Two Sum',
+        'Word Search',
+        '100% Match_Test'
+      ])
       expect(
         await titles({ categoryId: graphs.id, platform: 'leetcode', difficulty: 'medium' })
       ).toEqual(['Word Search'])
-      expect(
-        await titles({ platform: 'leetcode', status: 'solved' })
-      ).toEqual(['Two Sum'])
+      expect(await titles({ platform: 'leetcode', status: 'solved' })).toEqual(['Two Sum'])
       expect(await titles({ difficulty: 'unknown' })).toEqual(['Mystery Problem'])
       expect(await titles({ uncategorized: true })).toEqual(['Mystery Problem'])
       expect(await titles({ categoryId: graphs.id, difficulty: 'unknown' })).toEqual([])
@@ -756,20 +759,26 @@ describe.skipIf(!testDbEnabled)('backend integration', () => {
 
       await sourcesService.removeManualProblemSource(second.id)
       expect(await countRows('problem_sources')).toBe(1)
+      await expectAppError(sourcesService.removeManualProblemSource(second.id), 'NOT_FOUND')
       await expectAppError(
-        sourcesService.removeManualProblemSource(second.id),
+        sourcesService.updateManualProblemSource({
+          id: MISSING_ID,
+          videoUrl: 'https://example.org'
+        }),
         'NOT_FOUND'
       )
       await expectAppError(
-        sourcesService.updateManualProblemSource({ id: MISSING_ID, videoUrl: 'https://example.org' }),
+        sourcesService.addManualProblemSource({
+          problemId: MISSING_ID,
+          videoUrl: 'https://example.org'
+        }),
         'NOT_FOUND'
       )
       await expectAppError(
-        sourcesService.addManualProblemSource({ problemId: MISSING_ID, videoUrl: 'https://example.org' }),
-        'NOT_FOUND'
-      )
-      await expectAppError(
-        sourcesService.addManualProblemSource({ problemId: problem.id, videoUrl: 'ftp://example.org' }),
+        sourcesService.addManualProblemSource({
+          problemId: problem.id,
+          videoUrl: 'ftp://example.org'
+        }),
         'INVALID_INPUT'
       )
 
@@ -803,10 +812,7 @@ describe.skipIf(!testDbEnabled)('backend integration', () => {
         }),
         'CONFLICT'
       )
-      await expectAppError(
-        sourcesService.removeManualProblemSource(managed.rows[0].id),
-        'CONFLICT'
-      )
+      await expectAppError(sourcesService.removeManualProblemSource(managed.rows[0].id), 'CONFLICT')
       expect(await countRows('problem_sources')).toBe(1)
 
       await expectAppError(sourcesService.listProblemSources(MISSING_ID), 'NOT_FOUND')

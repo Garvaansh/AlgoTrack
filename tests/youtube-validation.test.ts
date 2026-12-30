@@ -50,9 +50,7 @@ describe('parseYouTubePlaylistUrl', () => {
 
   it('rejects conflicting or duplicate playlist parameters', () => {
     expect(
-      parseYouTubePlaylistUrl(
-        'https://www.youtube.com/playlist?list=PLFirst&list=PLSecond'
-      )
+      parseYouTubePlaylistUrl('https://www.youtube.com/playlist?list=PLFirst&list=PLSecond')
     ).toBeNull()
     expect(
       parseYouTubePlaylistUrl('https://www.youtube.com/playlist?list=PLFirst&list=PLFirst')

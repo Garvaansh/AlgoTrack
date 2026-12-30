@@ -36,7 +36,9 @@ async function assertConnectedToTestDb(): Promise<void> {
 
 export async function setupTestDatabase(): Promise<void> {
   if (!testDbEnabled) {
-    throw new Error('Test database is not configured safely (set TEST_DB_NAME to a *_test database).')
+    throw new Error(
+      'Test database is not configured safely (set TEST_DB_NAME to a *_test database).'
+    )
   }
   await closePool()
   resetConfigCache()

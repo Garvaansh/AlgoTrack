@@ -64,7 +64,9 @@ describe('normalizeProblemUrl', () => {
       platformProblemId: null
     })
     expect(
-      normalizeProblemUrl('https://practice.geeksforgeeks.org/problems/kadanes-algorithm-1587115620/1')
+      normalizeProblemUrl(
+        'https://practice.geeksforgeeks.org/problems/kadanes-algorithm-1587115620/1'
+      )
     ).toEqual({
       url: 'https://www.geeksforgeeks.org/problems/kadanes-algorithm-1587115620/',
       platform: 'geeksforgeeks',
@@ -93,9 +95,7 @@ describe('normalizeProblemUrl', () => {
   })
 
   it('preserves path, query, and fragment for unknown platforms', () => {
-    expect(
-      normalizeProblemUrl('https://example.org/track/path?list=abc&page=2#notes')
-    ).toEqual({
+    expect(normalizeProblemUrl('https://example.org/track/path?list=abc&page=2#notes')).toEqual({
       url: 'https://example.org/track/path?list=abc&page=2#notes',
       platform: 'other',
       slug: null,
@@ -119,12 +119,8 @@ describe('tutorial URL normalization', () => {
     expect(extractYouTubeVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s')).toBe(
       'dQw4w9WgXcQ'
     )
-    expect(extractYouTubeVideoId('https://www.youtube.com/shorts/dQw4w9WgXcQ')).toBe(
-      'dQw4w9WgXcQ'
-    )
-    expect(extractYouTubeVideoId('https://www.youtube.com/embed/dQw4w9WgXcQ')).toBe(
-      'dQw4w9WgXcQ'
-    )
+    expect(extractYouTubeVideoId('https://www.youtube.com/shorts/dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ')
+    expect(extractYouTubeVideoId('https://www.youtube.com/embed/dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ')
     expect(extractYouTubeVideoId('https://www.youtube.com/playlist?list=PL123')).toBeNull()
     expect(extractYouTubeVideoId('https://example.com/watch?v=dQw4w9WgXcQ')).toBeNull()
   })

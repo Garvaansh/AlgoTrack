@@ -66,12 +66,16 @@ describe('problem schemas', () => {
   })
 
   it('rejects invalid and unsafe URLs', () => {
-    for (const problemUrl of ['not a url', 'javascript:alert(1)', 'file:///etc/passwd', 'ftp://x.test']) {
+    for (const problemUrl of [
+      'not a url',
+      'javascript:alert(1)',
+      'file:///etc/passwd',
+      'ftp://x.test'
+    ]) {
       expect(createProblemInputSchema.safeParse({ title: 'X', problemUrl }).success).toBe(false)
     }
     expect(
-      createProblemInputSchema.safeParse({ title: 'X', tutorialUrl: 'javascript:alert(1)' })
-        .success
+      createProblemInputSchema.safeParse({ title: 'X', tutorialUrl: 'javascript:alert(1)' }).success
     ).toBe(false)
     expect(
       createProblemInputSchema.parse({
@@ -82,15 +86,13 @@ describe('problem schemas', () => {
   })
 
   it('rejects unsupported platforms, difficulties, and filters', () => {
-    expect(
-      createProblemInputSchema.safeParse({ title: 'X', platform: 'hackerrank' }).success
-    ).toBe(false)
+    expect(createProblemInputSchema.safeParse({ title: 'X', platform: 'hackerrank' }).success).toBe(
+      false
+    )
     expect(createProblemInputSchema.safeParse({ title: 'X', difficulty: 'expert' }).success).toBe(
       false
     )
-    expect(
-      problemListFiltersSchema.safeParse({ status: 'maybe' }).success
-    ).toBe(false)
+    expect(problemListFiltersSchema.safeParse({ status: 'maybe' }).success).toBe(false)
     expect(problemListFiltersSchema.safeParse({ difficulty: 'extreme' }).success).toBe(false)
     expect(problemListFiltersSchema.safeParse({ platform: 'unknown-site' }).success).toBe(false)
     expect(problemListFiltersSchema.safeParse({ categoryId: 'bad' }).success).toBe(false)
@@ -167,9 +169,9 @@ describe('problem schemas', () => {
     expect(
       setProblemCategoriesInputSchema.safeParse({ problemId: ID, categoryIds: [ID] }).success
     ).toBe(true)
-    expect(
-      problemCategoryInputSchema.safeParse({ problemId: ID, categoryId: 'bad' }).success
-    ).toBe(false)
+    expect(problemCategoryInputSchema.safeParse({ problemId: ID, categoryId: 'bad' }).success).toBe(
+      false
+    )
   })
 
   it('validates completion updates', () => {
@@ -209,6 +211,8 @@ describe('problem source schemas', () => {
       createProblemSourceInputSchema.safeParse({ problemId: ID, videoUrl: 'javascript:alert(1)' })
         .success
     ).toBe(false)
-    expect(updateProblemSourceInputSchema.safeParse({ id: 'bad', videoUrl: 'https://x.test' }).success).toBe(false)
+    expect(
+      updateProblemSourceInputSchema.safeParse({ id: 'bad', videoUrl: 'https://x.test' }).success
+    ).toBe(false)
   })
 })

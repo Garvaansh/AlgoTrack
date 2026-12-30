@@ -25,9 +25,7 @@ describe('discoverMigrations', () => {
   })
 
   it('finds the real initial migration', async () => {
-    const files = await discoverMigrations(
-      join(process.cwd(), 'src', 'main', 'db', 'migrations')
-    )
+    const files = await discoverMigrations(join(process.cwd(), 'src', 'main', 'db', 'migrations'))
     expect(files[0]?.name).toBe('001_initial_schema.sql')
   })
 })

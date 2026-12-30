@@ -3,49 +3,53 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 const {
   handlers,
   openExternal,
+  clipboardWrite,
   youtubeService,
   youtubeConnection,
   playlistsService,
   importsService,
   practiceService
-} = vi.hoisted(
-  () => ({
-    handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>(),
-    openExternal: vi.fn(),
-    youtubeService: {
-      getYouTubeConfigurationStatus: vi.fn(),
-      parsePlaylistUrl: vi.fn(),
-      fetchPlaylist: vi.fn()
-    },
-    youtubeConnection: { testYouTubeConnection: vi.fn() },
-    playlistsService: {
-      listPlaylists: vi.fn(),
-      getPlaylist: vi.fn(),
-      listCategoryPlaylists: vi.fn(),
-      removePlaylistFromCategory: vi.fn(),
-      deletePlaylistLocalData: vi.fn()
-    },
-    importsService: {
-      prepareImport: vi.fn(),
-      confirmImport: vi.fn(),
-      cancelImportPreview: vi.fn(),
-      preparePlaylistResync: vi.fn()
-    },
-    practiceService: {
-      recordAttempt: vi.fn(),
-      getResumeContext: vi.fn(),
-      getNextPending: vi.fn()
-    }
-  })
-)
+} = vi.hoisted(() => ({
+  handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>(),
+  openExternal: vi.fn(),
+  clipboardWrite: vi.fn(),
+  youtubeService: {
+    getYouTubeConfigurationStatus: vi.fn(),
+    parsePlaylistUrl: vi.fn(),
+    fetchPlaylist: vi.fn()
+  },
+  youtubeConnection: { testYouTubeConnection: vi.fn() },
+  playlistsService: {
+    listPlaylists: vi.fn(),
+    getPlaylist: vi.fn(),
+    listCategoryPlaylists: vi.fn(),
+    removePlaylistFromCategory: vi.fn(),
+    deletePlaylistLocalData: vi.fn()
+  },
+  importsService: {
+    prepareImport: vi.fn(),
+    confirmImport: vi.fn(),
+    cancelImportPreview: vi.fn(),
+    preparePlaylistResync: vi.fn()
+  },
+  practiceService: {
+    recordAttempt: vi.fn(),
+    getResumeContext: vi.fn(),
+    getNextPending: vi.fn()
+  }
+}))
 
 vi.mock('electron', () => ({
   ipcMain: {
-    handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => Promise<unknown>) => {
+    handle: (
+      channel: string,
+      handler: (event: unknown, ...args: unknown[]) => Promise<unknown>
+    ) => {
       handlers.set(channel, handler)
     }
   },
   app: { getVersion: () => '0.1.0' },
+  clipboard: { writeText: (...args: unknown[]) => clipboardWrite(...args) },
   shell: { openExternal: (...args: unknown[]) => openExternal(...args) }
 }))
 
@@ -77,6 +81,7 @@ describe('IPC handlers', () => {
 
   beforeEach(() => {
     openExternal.mockClear()
+    clipboardWrite.mockClear()
   })
 
   it('registers all expected channels', () => {
@@ -108,10 +113,7 @@ describe('IPC handlers', () => {
       [IPC_CHANNELS.problemsCreate, [{ title: 'X', problemUrl: 'javascript:alert(1)' }]],
       [IPC_CHANNELS.problemsList, [{ status: 'maybe' }]],
       [IPC_CHANNELS.problemsSetSolved, [{ id: ID, isSolved: 'yes' }]],
-      [
-        IPC_CHANNELS.problemsSetCategories,
-        [{ problemId: ID, categoryIds: [ID, ID] }]
-      ],
+      [IPC_CHANNELS.problemsSetCategories, [{ problemId: ID, categoryIds: [ID, ID] }]],
       [IPC_CHANNELS.problemSourcesCreate, [{ problemId: ID, videoUrl: 'not a url' }]]
     ]
     for (const [channel, args] of cases) {
@@ -130,9 +132,23 @@ describe('IPC handlers', () => {
     if (!invalid.ok) expect(invalid.error.code).toBe('INVALID_INPUT')
     expect(openExternal).not.toHaveBeenCalled()
 
-    const valid = await invoke(IPC_CHANNELS.openExternalUrl, 'https://leetcode.com/problems/two-sum/')
+    const valid = await invoke(
+      IPC_CHANNELS.openExternalUrl,
+      'https://leetcode.com/problems/two-sum/'
+    )
     expect(valid).toEqual({ ok: true, data: null })
     expect(openExternal).toHaveBeenCalledWith('https://leetcode.com/problems/two-sum/')
+  })
+
+  it('copies text through the validated clipboard channel', async () => {
+    const invalid = await invoke(IPC_CHANNELS.copyText, '')
+    expect(invalid.ok).toBe(false)
+    if (!invalid.ok) expect(invalid.error.code).toBe('INVALID_INPUT')
+    expect(clipboardWrite).not.toHaveBeenCalled()
+
+    const valid = await invoke(IPC_CHANNELS.copyText, 'https://leetcode.com/problems/word-search/')
+    expect(valid).toEqual({ ok: true, data: null })
+    expect(clipboardWrite).toHaveBeenCalledWith('https://leetcode.com/problems/word-search/')
   })
 })
 

@@ -18,9 +18,7 @@ import {
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000099'
 
-const createCat = (
-  name: string
-): ReturnType<typeof categoriesRepo.createCategory> =>
+const createCat = (name: string): ReturnType<typeof categoriesRepo.createCategory> =>
   categoriesRepo.createCategory(createCategoryInputSchema.parse({ name }))
 const createProblem = (
   input: Record<string, unknown>
@@ -127,7 +125,11 @@ describe.skipIf(!testDbEnabled)('practice integration', () => {
   it('returns no next pending problem when all problems are solved or the category is empty', async () => {
     const emptyCategory = await createCat('Empty')
     const graphs = await createCat('Graphs')
-    const problem = await createProblem({ title: 'Solved', categoryIds: [graphs.id], isSolved: true })
+    const problem = await createProblem({
+      title: 'Solved',
+      categoryIds: [graphs.id],
+      isSolved: true
+    })
 
     const emptyNext = await nextPending({ categoryId: emptyCategory.id })
     expect(emptyNext.problem).toBeNull()

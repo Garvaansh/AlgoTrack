@@ -48,7 +48,9 @@ describe('YouTube connectivity check', () => {
     stubFetch(
       () =>
         new Response(
-          JSON.stringify({ error: { code: 400, message: 'API key not valid', errors: [{ reason: 'keyInvalid' }] } }),
+          JSON.stringify({
+            error: { code: 400, message: 'API key not valid', errors: [{ reason: 'keyInvalid' }] }
+          }),
           { status: 400 }
         )
     )

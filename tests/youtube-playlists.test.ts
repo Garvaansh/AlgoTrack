@@ -68,7 +68,13 @@ function createFakeClient(config: FakeConfig): {
 
   const getPlaylist = vi.fn(async (playlistId: string): Promise<YouTubePlaylistMetadata> => {
     if (config.playlistError) throw config.playlistError
-    return config.playlist ?? { id: playlistId, title: 'DSA Playlist', itemCount: pages.flatMap((page) => page.items).length }
+    return (
+      config.playlist ?? {
+        id: playlistId,
+        title: 'DSA Playlist',
+        itemCount: pages.flatMap((page) => page.items).length
+      }
+    )
   })
   const listPlaylistItems = vi.fn(
     async (_playlistId: string, pageToken?: string): Promise<YouTubePlaylistItemPage> => {
@@ -448,7 +454,10 @@ describe('YouTube playlist retrieval service', () => {
     )
     expect(pageError).toBe(pageFailure)
 
-    const videoFailure = new AppError('YOUTUBE_QUOTA_EXCEEDED', 'The YouTube API quota is exhausted.')
+    const videoFailure = new AppError(
+      'YOUTUBE_QUOTA_EXCEEDED',
+      'The YouTube API quota is exhausted.'
+    )
     const { client: videoClient } = createFakeClient({
       pages: [
         {
@@ -479,7 +488,9 @@ describe('YouTube playlist retrieval service', () => {
 
   it('parses playlist URLs and rejects invalid ones', () => {
     expect(parsePlaylistUrl(' https://youtu.be/example1234?list=PLExample123 ')).toEqual(PARSED)
-    expect(() => parsePlaylistUrl('https://example.com/playlist?list=PLExample123')).toThrow(AppError)
+    expect(() => parsePlaylistUrl('https://example.com/playlist?list=PLExample123')).toThrow(
+      AppError
+    )
   })
 
   it('reports configuration status without the key and fails cleanly when not configured', async () => {
