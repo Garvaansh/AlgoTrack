@@ -50,8 +50,8 @@ export function StatusBar(): React.JSX.Element {
         </span>
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        <span className="font-mono text-[10px] text-subtle-foreground">
-          AlgoTrack {appVersion || '0.1.0'}
+        <span className="text-[10px] text-subtle-foreground">
+          {appVersion ? `AlgoTrack ${appVersion}` : 'AlgoTrack'}
         </span>
       </div>
     </footer>

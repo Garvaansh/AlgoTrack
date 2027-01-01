@@ -295,7 +295,7 @@ export function Settings(): React.JSX.Element {
       </Section>
 
       <Section title="Preferences">
-        <Row label="Sidebar" description="Expanded sidebar or compact icon rail.">
+        <Row label="Sidebar">
           <Button
             size="sm"
             variant={sidebarExpanded ? 'primary' : 'secondary'}
@@ -313,10 +313,7 @@ export function Settings(): React.JSX.Element {
             Collapsed
           </Button>
         </Row>
-        <Row
-          label="Play YouTube tutorials in AlgoTrack"
-          description="Watch tutorials inside the app instead of opening your browser."
-        >
+        <Row label="Play YouTube tutorials in AlgoTrack">
           <Button
             size="sm"
             variant={embeddedPlayback ? 'primary' : 'secondary'}
@@ -348,10 +345,7 @@ export function Settings(): React.JSX.Element {
             <ChevronRight className="size-3.5" aria-hidden="true" />
           </Button>
         </Row>
-        <Row
-          label="Privacy and YouTube attribution"
-          description="Data handling, YouTube attribution, and policy links."
-        >
+        <Row label="Privacy and YouTube attribution">
           <Button size="sm" variant="ghost" onClick={() => setPrivacyOpen(true)}>
             View
             <ChevronRight className="size-3.5" aria-hidden="true" />
@@ -360,7 +354,7 @@ export function Settings(): React.JSX.Element {
       </Section>
 
       <Section title="About">
-        <Row label="AlgoTrack" description={`Version ${appVersion || '0.1.0'}`} />
+        <Row label="AlgoTrack" description={appVersion ? `Version ${appVersion}` : undefined} />
         <Row label="License" description="MIT" />
       </Section>
 

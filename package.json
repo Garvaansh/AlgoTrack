@@ -1,6 +1,6 @@
 {
   "name": "algotrack",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Keep track of the DSA problems you solve and the YouTube playlists you learn from.",
   "main": "./out/main/index.js",
   "author": {
