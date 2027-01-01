@@ -1,12 +1,14 @@
 <div align="center">
 
+<img src="resources/logo.svg" alt="AlgoTrack logo" width="72" height="72">
+
 # AlgoTrack
 
 **Less time organizing. More time solving.**
 
 A desktop application for tracking DSA practice, organizing problems, and learning through YouTube playlists.
 
-![Version](https://img.shields.io/badge/Version-1.0.0-910A67?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-1.0.1-910A67?style=for-the-badge)
 ![Platform](https://img.shields.io/badge/Platform-Windows-3C0753?style=for-the-badge&logo=windows&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-720455?style=for-the-badge)
 
@@ -60,7 +62,7 @@ The application runs locally, without requiring an account or relying on a remot
 
 </div>
 
-Built using Electron with React and TypeScript, backed by PostgreSQL. The application uses the YouTube Data API v3 for playlist retrieval and `lite-youtube-embed` for video playback.
+Built using Electron with React and TypeScript, backed by PostgreSQL. The application uses the YouTube Data API v3 for playlist retrieval and `lite-youtube-embed` for video playback. Interface text uses Geist Sans (SIL Open Font License 1.1), bundled locally for offline use.
 
 ## Getting Started
 
@@ -122,15 +124,16 @@ An API key is not required for regular problem tracking.
 
 ## Building
 
-Generate a Windows build:
+Build the production app and Windows installer:
 
 ```bash
-npm run build:win
+npm run build
+npx electron-builder --win nsis --publish never --config.directories.output=dist/installer
 ```
 
-Build artifacts are generated in the `dist/` directory.
+The installer is written to `dist/installer/algotrack-1.0.1-setup.exe`. Run that file to install AlgoTrack. Close any running AlgoTrack instance first. If Windows blocks the winCodeSign tools, run the installer build from an elevated terminal or enable Developer Mode.
 
-The packaged application requires a running PostgreSQL instance. Place your environment configuration in `%APPDATA%\AlgoTrack\.env`.
+The packaged application requires a running PostgreSQL instance. Place your environment configuration in `%APPDATA%\AlgoTrack\.env`. Embedded playback identifies AlgoTrack with its application ID (`com.algotrack.app`) so YouTube accepts requests from the packaged app.
 
 To initialize the database from a packaged build:
 
