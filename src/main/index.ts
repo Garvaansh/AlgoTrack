@@ -16,6 +16,8 @@ import { runMigrations } from './db/migrate'
 import { registerIpcHandlers } from './ipc'
 import { clearImportPreviews, runStartupRetentionCleanup } from './services/imports'
 import { isSafeExternalUrl } from './utils/url'
+import { APP_ID } from '../shared/app-identity'
+import { installYoutubeEmbedReferrer } from './youtube-embed'
 
 function initEnvironment(): void {
   const candidates = is.dev
@@ -35,7 +37,7 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
     backgroundColor: '#030637',
-    ...(process.platform === 'linux' ? { icon } : {}),
+    icon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -125,7 +127,7 @@ app.whenReady().then(async () => {
     return
   }
 
-  electronApp.setAppUserModelId('com.algotrack.app')
+  electronApp.setAppUserModelId(APP_ID)
   // Remove overdue YouTube API metadata before any IPC handler can return it.
   await runStartupRetentionCleanup()
   registerIpcHandlers()
@@ -138,6 +140,9 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
     return permission === 'fullscreen'
   })
+
+  // Give packaged file:// player requests the app identity YouTube requires.
+  installYoutubeEmbedReferrer(session.defaultSession)
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)

@@ -2,6 +2,7 @@ import 'lite-youtube-embed'
 import 'lite-youtube-embed/src/lite-yt-embed.css'
 import { useEffect, useRef } from 'react'
 import { isValidYouTubeVideoId } from '@shared/youtube-video'
+import { APP_REFERRER } from '@shared/app-identity'
 
 interface LiteYouTubeElement extends HTMLElement {
   createBasicIframe?: () => HTMLIFrameElement
@@ -65,8 +66,8 @@ export function LiteYouTubePlayer({
         videoid={videoId}
         playlabel={`Play ${title}`}
         title={title}
-        params="rel=0&modestbranding=1"
-        className="block h-full w-full max-w-none [&::after]:hidden"
+        params={`rel=0&modestbranding=1&widget_referrer=${encodeURIComponent(APP_REFERRER)}`}
+        className="block"
       />
     </div>
   )
