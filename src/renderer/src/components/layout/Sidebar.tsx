@@ -19,6 +19,7 @@ import {
 } from '@/lib/navigation'
 import { cn } from '@/lib/utils'
 import { useCategoryActions } from '@/hooks/useCategoryActions'
+import logoUrl from '@/assets/logo.svg'
 
 const ICON_BUTTON =
   'inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-offset-[-2px]'
@@ -115,19 +116,13 @@ export function Sidebar(): React.JSX.Element {
     >
       <div
         className={cn(
-          'flex h-11 shrink-0 items-center gap-2 border-b border-border-subtle px-2',
+          'flex h-11 shrink-0 items-center gap-1.5 border-b border-border-subtle px-2',
           !expanded && 'justify-center px-0'
         )}
       >
         {expanded ? (
           <>
-            <span
-              className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-[10px] font-bold text-primary-foreground"
-              aria-hidden="true"
-            >
-              AT
-            </span>
-            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-tight">
+            <span className="min-w-0 flex-1 truncate pl-1 text-[13px] font-semibold tracking-tight text-foreground">
               AlgoTrack
             </span>
             <Tooltip content="Collapse sidebar" side="bottom">
@@ -149,9 +144,19 @@ export function Sidebar(): React.JSX.Element {
               aria-label="Expand sidebar"
               aria-expanded="false"
               onClick={toggleSidebar}
-              className={ICON_BUTTON}
+              className="group grid size-9 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-offset-[-2px]"
             >
-              <PanelLeftOpen className="size-4" aria-hidden="true" />
+              <img
+                src={logoUrl}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                className="col-start-1 row-start-1 size-6 transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0 motion-reduce:transition-none"
+              />
+              <PanelLeftOpen
+                className="col-start-1 row-start-1 size-4 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+                aria-hidden="true"
+              />
             </button>
           </Tooltip>
         )}
@@ -237,7 +242,7 @@ export function Sidebar(): React.JSX.Element {
                         )}
                       >
                         <span className="min-w-0 flex-1 truncate">{category.name}</span>
-                        <span className="shrink-0 font-mono text-[10px] text-subtle-foreground tabular-nums">
+                        <span className="shrink-0 text-[10px] text-subtle-foreground tabular-nums">
                           {category.progress.solved}/{category.progress.total}
                         </span>
                       </button>
