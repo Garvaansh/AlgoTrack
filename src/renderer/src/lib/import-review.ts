@@ -305,6 +305,24 @@ export function summarizeDecisions(
   }
 }
 
+/** True when every available video already resolves to a problem in the chosen destination. */
+export function allAvailableProblemsAlreadyInDestination(preview: ImportPreview): boolean {
+  if (!preview.importProblems) return false
+  const available = preview.entries.filter(
+    (entry) => entry.availability !== 'unavailable' && Boolean(entry.videoId)
+  )
+  if (available.length === 0) return false
+  return available.every(
+    (entry) =>
+      entry.resolutionStatus === 'existing_problem' &&
+      Boolean(entry.existingProblem) &&
+      (!preview.categoryId ||
+        Boolean(
+          entry.existingProblem?.categories.some((category) => category.id === preview.categoryId)
+        ))
+  )
+}
+
 function applyAutoToUndecided(
   preview: ImportPreview,
   decisions: DecisionsMap,

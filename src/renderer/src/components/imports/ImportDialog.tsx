@@ -362,6 +362,14 @@ export function ImportDialog({
     else navigate('problems')
   }
 
+  const openSavedPlaylist = (playlistId: string): void => {
+    if (preview && step === 'review') {
+      void window.api.imports.cancelPreview(preview.previewId).catch(() => undefined)
+    }
+    closeImportDialog()
+    openPlaylist(playlistId)
+  }
+
   const playlistOnlyReview = Boolean(
     preview && step === 'review' && preview.savePlaylist && !preview.importProblems
   )
@@ -622,9 +630,6 @@ export function ImportDialog({
             <p role="status" className="text-sm font-medium text-foreground">
               Retrieving playlist from YouTube...
             </p>
-            <p className="max-w-md text-xs text-muted-foreground">
-              Large playlists can take a moment.
-            </p>
           </div>
         )}
 
@@ -657,6 +662,23 @@ export function ImportDialog({
 
         {playlistOnlyReview && preview && (
           <div className="flex min-h-0 flex-col gap-2.5">
+            {preview.playlist.id && (
+              <Notice
+                tone="info"
+                title="Playlist already saved"
+                actions={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => preview.playlist.id && openSavedPlaylist(preview.playlist.id)}
+                  >
+                    Open playlist
+                  </Button>
+                }
+              >
+                <p>Saving updates the playlist and its video list.</p>
+              </Notice>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>
                 {preview.playlist.title ?? preview.playlist.youtubePlaylistId} ·{' '}
@@ -683,7 +705,7 @@ export function ImportDialog({
             <ul className="max-h-[52vh] divide-y divide-border-subtle overflow-y-auto rounded-md border border-border-subtle bg-panel">
               {preview.entries.map((entry: ImportPreviewEntry, index) => (
                 <li key={entry.entryId} className="flex items-center gap-2.5 px-2.5 py-1.5 text-xs">
-                  <span className="w-6 shrink-0 text-right font-mono text-[10px] text-subtle-foreground tabular-nums">
+                  <span className="w-6 shrink-0 text-right text-[10px] text-subtle-foreground tabular-nums">
                     {index + 1}
                   </span>
                   <span
@@ -783,7 +805,7 @@ function ImportResultView({
             className="rounded-md border border-border-subtle bg-panel px-2.5 py-2"
           >
             <dt className="text-[11px] text-muted-foreground">{stat.label}</dt>
-            <dd className="mt-0.5 font-mono text-base font-semibold text-foreground tabular-nums">
+            <dd className="mt-0.5 text-base font-semibold text-foreground tabular-nums">
               {stat.value}
             </dd>
           </div>

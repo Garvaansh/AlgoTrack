@@ -3,6 +3,7 @@ import { Check, ChevronDown, Loader2, RefreshCw, Search, ShieldCheck, X } from '
 import type { ImportPreview } from '@shared/types/import'
 import type { DecisionsMap, EntryDecisionState, PreviewFilter } from '@/lib/import-review'
 import {
+  allAvailableProblemsAlreadyInDestination,
   entryKey,
   filterPreviewEntries,
   findNextAttentionKey,
@@ -81,6 +82,10 @@ export function ImportReview({
   const visibleEntries = filtered.slice(0, visibleCount)
   const remainingCount = filtered.length - visibleEntries.length
   const isResync = preview.mode === 'resync'
+  const alreadyInDestination = useMemo(
+    () => allAvailableProblemsAlreadyInDestination(preview),
+    [preview]
+  )
   const hasAttention = preview.entries.some(
     (entry) =>
       entryKey(entry) &&
@@ -142,6 +147,16 @@ export function ImportReview({
           Open playlist on YouTube
         </Button>
       </div>
+
+      {alreadyInDestination && (
+        <Notice tone="info" className="shrink-0">
+          <p>
+            All matched problems are already in{' '}
+            {preview.categoryId ? 'this category' : 'your library'}. Confirm only to add new
+            tutorial links.
+          </p>
+        </Notice>
+      )}
 
       {!preview.isComplete && (
         <Notice tone="warning" title="Playlist retrieval was incomplete" className="shrink-0">
@@ -381,23 +396,19 @@ export function ImportReview({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
           <span>
             Selected{' '}
-            <span className="font-mono font-semibold text-foreground tabular-nums">
+            <span className="font-semibold text-foreground tabular-nums">
               {summary.selectedEntries}
             </span>
           </span>
           <span>
             Existing{' '}
-            <span className="font-mono text-foreground tabular-nums">
-              {summary.uniqueExistingProblems}
-            </span>
+            <span className="text-foreground tabular-nums">{summary.uniqueExistingProblems}</span>
           </span>
           <span>
-            New{' '}
-            <span className="font-mono text-foreground tabular-nums">{summary.createEntries}</span>
+            New <span className="text-foreground tabular-nums">{summary.createEntries}</span>
           </span>
           <span>
-            Skipped{' '}
-            <span className="font-mono text-foreground tabular-nums">{summary.skippedEntries}</span>
+            Skipped <span className="text-foreground tabular-nums">{summary.skippedEntries}</span>
           </span>
           {summary.missingDetailsEntries > 0 && (
             <span className="text-foreground">
