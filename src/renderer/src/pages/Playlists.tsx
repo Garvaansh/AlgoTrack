@@ -204,7 +204,7 @@ function PlaylistOverview(): React.JSX.Element {
         <EmptyState
           icon={<ListVideo className="size-5" aria-hidden="true" />}
           title="No saved playlists"
-          description="Save a public YouTube playlist to track videos and watched progress."
+          description="Save a YouTube playlist to track videos and watched progress."
           action={
             <Button
               variant="primary"
@@ -279,7 +279,7 @@ function PlaylistOverview(): React.JSX.Element {
                   <div className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <span className="text-muted-foreground">Watched</span>
-                      <span className="font-mono text-foreground tabular-nums">
+                      <span className="text-foreground tabular-nums">
                         {study.watchedCount}/{study.entryCount} · {formatPercent(watchedPercent)}
                       </span>
                     </div>
@@ -292,7 +292,7 @@ function PlaylistOverview(): React.JSX.Element {
                       <>
                         <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px]">
                           <span className="text-muted-foreground">Problems solved</span>
-                          <span className="font-mono text-foreground tabular-nums">
+                          <span className="text-foreground tabular-nums">
                             {study.solvedCount}/{study.problemCount} ·{' '}
                             {formatPercent(solvedPercent)}
                           </span>

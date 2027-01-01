@@ -393,7 +393,6 @@ export function Problems(): React.JSX.Element {
           <EmptyState
             icon={<Search className="size-5" aria-hidden="true" />}
             title="No problems match these filters"
-            description="Change the search text or filters to see more problems."
             action={
               <Button variant="secondary" onClick={clearAllFilters}>
                 Clear all filters
@@ -404,7 +403,6 @@ export function Problems(): React.JSX.Element {
           <EmptyState
             icon={<Circle className="size-5" aria-hidden="true" />}
             title="No problems yet"
-            description="Create a problem with only a title, or import a YouTube playlist."
             action={
               <div className="flex flex-wrap justify-center gap-2">
                 <Button variant="primary" onClick={() => openProblemDialog({ mode: 'create' })}>

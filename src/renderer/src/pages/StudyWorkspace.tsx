@@ -284,7 +284,7 @@ export function StudyWorkspace({ location }: { location: StudyLocation }): React
     <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
       <div className="mx-auto grid w-full max-w-[1800px] items-start gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="flex min-w-0 flex-col gap-2.5" aria-label="Tutorial player">
-          <div className="aspect-video w-full overflow-hidden rounded-md border border-border-subtle bg-black">
+          <div className="study-player aspect-video w-full overflow-hidden rounded-md border border-border-subtle bg-black">
             {embeddedPlayback && validVideo ? (
               <LiteYouTubePlayer videoId={videoId} title={displayTitle} className="h-full w-full" />
             ) : (
@@ -413,7 +413,7 @@ export function StudyWorkspace({ location }: { location: StudyLocation }): React
               <ListVideo className="size-3.5" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">Playlist queue</span>
               {queue.length > 0 && (
-                <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                <span className="text-[10px] text-muted-foreground tabular-nums">
                   {Math.max(1, currentIndex + 1)}/{queue.length}
                 </span>
               )}
@@ -442,7 +442,7 @@ export function StudyWorkspace({ location }: { location: StudyLocation }): React
                           active ? 'bg-selected text-foreground' : 'hover:bg-hover'
                         )}
                       >
-                        <span className="w-5 shrink-0 pt-0.5 text-right font-mono text-[10px] text-subtle-foreground tabular-nums">
+                        <span className="w-5 shrink-0 pt-0.5 text-right text-[10px] text-subtle-foreground tabular-nums">
                           {index + 1}
                         </span>
                         <span className="min-w-0 flex-1">

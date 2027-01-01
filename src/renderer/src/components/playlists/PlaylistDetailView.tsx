@@ -413,7 +413,7 @@ export function PlaylistDetailView({ playlistId }: { playlistId: string }): Reac
           <div>
             <div className="flex items-baseline justify-between gap-2 text-xs">
               <span className="font-medium text-foreground">Watched</span>
-              <span className="font-mono text-muted-foreground tabular-nums">
+              <span className="text-muted-foreground tabular-nums">
                 {watchedCount}/{entries.length} · {formatPercent(watchedPercent)}
               </span>
             </div>
@@ -428,7 +428,7 @@ export function PlaylistDetailView({ playlistId }: { playlistId: string }): Reac
             <div>
               <div className="flex items-baseline justify-between gap-2 text-xs">
                 <span className="font-medium text-foreground">Problems solved</span>
-                <span className="font-mono text-muted-foreground tabular-nums">
+                <span className="text-muted-foreground tabular-nums">
                   {solvedCount}/{uniqueProblemIds.length} · {formatPercent(solvedPercent)}
                 </span>
               </div>
@@ -462,7 +462,6 @@ export function PlaylistDetailView({ playlistId }: { playlistId: string }): Reac
         <EmptyState
           icon={<ListVideo className="size-5" aria-hidden="true" />}
           title="No current videos"
-          description="Resync the playlist to refresh its current videos."
           action={
             <Button variant="secondary" size="sm" onClick={resync}>
               <RefreshCw className="size-3.5" aria-hidden="true" />
@@ -559,7 +558,7 @@ export function PlaylistDetailView({ playlistId }: { playlistId: string }): Reac
                         onContextMenu={(event) => openEntryMenu(event, entry)}
                         className="border-b border-border-subtle align-middle last:border-b-0 hover:bg-row-hover"
                       >
-                        <td className="px-2 py-1.5 text-right align-middle font-mono text-[10px] text-subtle-foreground tabular-nums">
+                        <td className="px-2 py-1.5 text-right align-middle text-[10px] text-subtle-foreground tabular-nums">
                           {entry.position + 1}
                         </td>
                         <td className="max-w-0 px-2 py-1.5 align-middle">

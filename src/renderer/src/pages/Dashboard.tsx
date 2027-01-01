@@ -159,7 +159,6 @@ export function Dashboard(): React.JSX.Element {
         <EmptyState
           icon={<ListChecks className="size-5" aria-hidden="true" />}
           title="No problems yet"
-          description="Add a problem or import a YouTube playlist to start tracking practice."
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button variant="primary" onClick={() => openProblemDialog({ mode: 'create' })}>
@@ -198,7 +197,7 @@ export function Dashboard(): React.JSX.Element {
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
           <div>
             <dt className="text-[11px] text-muted-foreground">Problems</dt>
-            <dd className="mt-0.5 font-mono text-lg font-semibold text-foreground tabular-nums">
+            <dd className="mt-0.5 text-lg font-semibold text-foreground tabular-nums">
               {stats.total}
             </dd>
           </div>
@@ -207,7 +206,7 @@ export function Dashboard(): React.JSX.Element {
               <CheckCircle2 className="size-3" aria-hidden="true" />
               Solved
             </dt>
-            <dd className="mt-0.5 font-mono text-lg font-semibold text-foreground tabular-nums">
+            <dd className="mt-0.5 text-lg font-semibold text-foreground tabular-nums">
               {stats.solved}
             </dd>
           </div>
@@ -216,13 +215,13 @@ export function Dashboard(): React.JSX.Element {
               <Circle className="size-3" aria-hidden="true" />
               Pending
             </dt>
-            <dd className="mt-0.5 font-mono text-lg font-semibold text-foreground tabular-nums">
+            <dd className="mt-0.5 text-lg font-semibold text-foreground tabular-nums">
               {stats.pending}
             </dd>
           </div>
           <div>
             <dt className="text-[11px] text-muted-foreground">Completion</dt>
-            <dd className="mt-0.5 font-mono text-lg font-semibold text-foreground tabular-nums">
+            <dd className="mt-0.5 text-lg font-semibold text-foreground tabular-nums">
               {stats.completionPercentage}%
             </dd>
           </div>
@@ -537,7 +536,7 @@ export function Dashboard(): React.JSX.Element {
                   >
                     <span className="flex items-center justify-between gap-2 text-xs">
                       <span className="min-w-0 truncate text-foreground">{category.name}</span>
-                      <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
+                      <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
                         {category.progress.solved}/{category.progress.total} ·{' '}
                         {category.progress.completionPercentage}%
                       </span>

@@ -28,7 +28,6 @@ export function Categories(): React.JSX.Element {
         <EmptyState
           icon={<Layers className="size-5" aria-hidden="true" />}
           title="No categories yet"
-          description="Create a category such as Arrays or Trees."
           action={
             <Button variant="primary" onClick={() => openCategoryDialog({ mode: 'create' })}>
               <FolderPlus className="size-3.5" aria-hidden="true" />
@@ -67,7 +66,7 @@ export function Categories(): React.JSX.Element {
                         size="sm"
                         className="max-w-xs"
                       />
-                      <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                      <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
                         {category.progress.solved}/{category.progress.total} solved
                       </span>
                     </span>
